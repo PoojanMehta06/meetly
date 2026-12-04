@@ -5,6 +5,25 @@ import Peer from 'peerjs';
 import { peerIdFor } from '../utils.js';
 import { isApp, startNativeShare } from '../native.js';
 
+// The app's only sound: a soft two-note chime, rising for hand raise, falling for lower.
+let chimeAc = null;
+function chime(up) {
+  try {
+    chimeAc = chimeAc || new (window.AudioContext || window.webkitAudioContext)();
+    const ac = chimeAc; if (ac.state === 'suspended') ac.resume();
+    const t0 = ac.currentTime + 0.01;
+    (up ? [523.25, 784.0] : [659.25, 493.88]).forEach((f, i) => {
+      const o = ac.createOscillator(); const g = ac.createGain();
+      o.type = 'sine'; o.frequency.value = f;
+      const s = t0 + i * 0.1;
+      g.gain.setValueAtTime(0.0001, s);
+      g.gain.exponentialRampToValueAtTime(0.06, s + 0.02);
+      g.gain.exponentialRampToValueAtTime(0.0001, s + 0.3);
+      o.connect(g); g.connect(ac.destination); o.start(s); o.stop(s + 0.32);
+    });
+  } catch {}
+}
+
 const MAX_PEOPLE = 12;
 const MAX_FILE = 10 * 1024 * 1024; // 10 MB
 
@@ -21,20 +40,12 @@ export default function useMeeting({ name, code, isHost: isHostProp, claim, stre
   const [cam, setCam] = useState(() => stream.getVideoTracks().some((t) => t.enabled));
   const [localView, setLocalView] = useState(stream);
   const [sharing, setSharing] = useState(false);
-  const [trLang, setTrLangState] = useState(() => localStorage.getItem('meetly-trlang') || '');
-  const [trStat, setTrStat] = useState('');
   const [netQ, setNetQ] = useState({});
   const [effect, setEffect] = useState('none');
   const [effFps, setEffFps] = useState(0);
   const [effErr, setEffErr] = useState('');
-  const [cc, setCc] = useState(false);
-  const [caps, setCaps] = useState([]);
-  const [ccErr, setCcErr] = useState('');
-  const [ccStat, setCcStat] = useState('off'); // off | unsupported | insecure | muted | starting | listening | hearing | blocked | retrying
-  const [ccPeerBad, setCcPeerBad] = useState({});
   const [floats, setFloats] = useState([]);
   const addFloat = (e, who) => { const id = Math.random().toString(36).slice(2); setFloats((f) => [...f.slice(-14), { id, e, who, x: 8 + Math.random() * 80 }]); setTimeout(() => setFloats((f) => f.filter((x) => x.id !== id)), 3200); };
-  const [ccLang, setCcLangState] = useState(() => localStorage.getItem('meetly-cclang') || 'en-IN');
   const [status, setStatus] = useState('connecting'); // connecting | live | ended
   const [endReason, setEndReason] = useState('');
   const [myId, setMyId] = useState('');
@@ -45,11 +56,6 @@ export default function useMeeting({ name, code, isHost: isHostProp, claim, stre
   const bump = () => setTick((x) => x + 1);
 
   const patch = (id, p) => { if (p.name) (S.current.names = S.current.names || {})[id] = p.name; setRemotes((r) => ({ ...r, [id]: { ...(r[id] || {}), ...p } })); };
-  const addCap = (who, text, fin) => setCaps((c) => {
-    const cur = c.find((x) => x.name === who) || { finals: [] };
-    const finals = fin ? [...cur.finals, text].slice(-2) : cur.finals;
-    return [...c.filter((x) => x.name !== who), { name: who, finals, interim: fin ? '' : text, ts: Date.now() }].slice(-3);
-  });
   const patchName = (id, n) => n || 'Guest';
   const finish = (reason) => { if (S.current.done) return; S.current.done = true; setEndReason(reason); setStatus('ended'); };
 
@@ -94,44 +100,15 @@ export default function useMeeting({ name, code, isHost: isHostProp, claim, stre
   useEffect(() => { applyQuality(); const t = setTimeout(applyQuality, 1500); return () => clearTimeout(t); }, [peerCount, sharing]);
 
   useEffect(() => {
-    const t = setInterval(() => setCaps((c) => { const k = c.filter((x) => Date.now() - x.ts < 7000); return k.length === c.length ? c : k; }), 1500);
-    return () => clearInterval(t);
-  }, []);
-
-  useEffect(() => {
     const st = S.current;
     st.left = false;
     st.startedAt = st.startedAt || Date.now();
     st.out = stream;
     st.mk = (v) => new MediaStream([v || st.effTrack || stream.getVideoTracks()[0] || blank('video'), stream.getAudioTracks()[0] || blank('audio')]);
     st.done = false;
-    st.lang = ccLang;
-    st.trLang = localStorage.getItem('meetly-trlang') || '';
     st.mic = stream.getAudioTracks().some((t) => t.readyState === 'live');
     st.cam = stream.getVideoTracks().some((t) => t.readyState === 'live');
 
-    st.trs = {};
-    const getTr = async (from, to) => {
-      const k = from + '>' + to;
-      if (st.trs[k]) return st.trs[k];
-      if (typeof self === 'undefined' || !('Translator' in self)) throw new Error('unsupported');
-      const av = await self.Translator.availability({ sourceLanguage: from, targetLanguage: to });
-      if (av === 'unavailable') throw new Error('pair');
-      const t = await self.Translator.create({ sourceLanguage: from, targetLanguage: to });
-      st.trs[k] = t; return t;
-    };
-    st.getTr = getTr;
-    const translateCap = async (who, text, lang) => {
-      const from = String(lang).split('-')[0];
-      try {
-        const t = await getTr(from, st.trLang);
-        const out = await t.translate(text);
-        setTrStat('ok'); addCap(who, out, true);
-      } catch (e) {
-        setTrStat(String(e && e.message) === 'unsupported' ? 'unsupported' : String(e && e.name) === 'NotAllowedError' ? 'needgesture' : 'pair');
-        addCap(who, text, true);
-      }
-    };
     const broadcast = (msg) => Object.values(st.conns).forEach((c) => c.open && c.send(msg));
 
     st.seen = {};
@@ -140,7 +117,7 @@ export default function useMeeting({ name, code, isHost: isHostProp, claim, stre
       if (st.attend) { const r = st.attend.find((x) => x.id === id && !x.left); if (r) r.left = Date.now(); }
       try { st.conns[id] && st.conns[id].close(); } catch {}
       try { st.calls[id] && st.calls[id].close(); } catch {}
-      delete st.conns[id]; delete st.calls[id]; delete st.seen[id]; st.ccReq.delete(id); st.sync();
+      delete st.conns[id]; delete st.calls[id]; delete st.seen[id];
       delete st.hands[id]; bump();
       setRemotes((r) => { const n = { ...r }; delete n[id]; return n; });
       if (id === st.hostPeer && !st.isHost && !st.left) {
@@ -152,11 +129,10 @@ export default function useMeeting({ name, code, isHost: isHostProp, claim, stre
     };
     const setupConn = (c) => {
       st.conns[c.peer] = c;
-      c.on('open', () => { c.send({ t: 'hi', name, mic: st.mic, cam: st.cam, hand: st.hand, hts: st.handTs }); c.send({ t: 'sync', polls: st.polls, rooms: st.isHost ? st.rooms : undefined, wb: st.isHost ? st.wb : undefined, wbAllow: st.isHost ? st.wbAllow : undefined, mode: st.isHost ? st.mode : undefined, cohosts: st.isHost ? [...st.cohosts] : undefined }); if (st.screen) c.send({ t: 'share', on: true }); if (st.cc) c.send({ t: 'ccreq', on: true }); });
+      c.on('open', () => { c.send({ t: 'hi', name, mic: st.mic, cam: st.cam, hand: st.hand, hts: st.handTs }); c.send({ t: 'sync', polls: st.polls, rooms: st.isHost ? st.rooms : undefined, wb: st.isHost ? st.wb : undefined, wbAllow: st.isHost ? st.wbAllow : undefined, mode: st.isHost ? st.mode : undefined, cohosts: st.isHost ? [...st.cohosts] : undefined }); if (st.screen) c.send({ t: 'share', on: true }); });
       c.on('data', (d) => {
         st.seen[c.peer] = Date.now();
         if (d.t === 'react') { if (typeof d.e === 'string' && d.e.length <= 8) addFloat(d.e, (st.names && st.names[c.peer]) || ''); return; }
-        if (d.t === 'ccbad') { setCcPeerBad((o) => ({ ...o, [c.peer]: true })); return; }
         if (d.t === 'hb') { if (d.name) patch(c.peer, { name: d.name, mic: d.mic, cam: d.cam }); return; }
         if (d.t === 'bye') { if (c.peer !== st.hostPeer) dropPeer(c.peer); return; }
         if (d.t === 'hi') {
@@ -192,12 +168,6 @@ export default function useMeeting({ name, code, isHost: isHostProp, claim, stre
         else if (d.t === 'bo') { if (c.peer === st.hostPeer) { st.rooms = d.assign || {}; bump(); } }
         else if (d.t === 'state') patch(c.peer, { mic: d.mic, cam: d.cam });
         else if (d.t === 'share') patch(c.peer, { sharing: d.on });
-        else if (d.t === 'cap') {
-          const nm = String(d.name).slice(0, 40), tx = String(d.text).slice(0, 500), from = String(d.lang || '').split('-')[0];
-          if (st.trLang && d.final && from && from !== st.trLang && /^[a-z]{2,3}$/.test(from)) translateCap(nm, tx, from);
-          else addCap(nm, tx, !!d.final);
-        }
-        else if (d.t === 'ccreq') { if (d.on) st.ccReq.add(c.peer); else st.ccReq.delete(c.peer); st.sync(); }
         else if (d.t === 'file') {
           if (d.data && d.data.byteLength <= MAX_FILE + 1024) {
             const url = URL.createObjectURL(new Blob([d.data], { type: d.type || 'application/octet-stream' }));
@@ -285,64 +255,7 @@ export default function useMeeting({ name, code, isHost: isHostProp, claim, stre
       call.on('stream', (s) => { patch(id, { stream: s }); setTimeout(applyQuality, 800); });
     };
 
-    // Live captions: Chrome Web Speech API on my own mic, in my chosen language. Chrome ends a session by itself
-    // after silence or about a minute, so every end starts a fresh recogniser after a short delay (with backoff).
-    const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-    st.ccReq = new Set(); st.cc = false; st.recog = null; st.fatal = false; st.backoff = 300;
-    const want = () => !!SR && !st.fatal && !st.left && st.mic && (st.cc || st.ccReq.size > 0);
-    const startRecog = () => {
-      if (st.recog || !want()) return;
-      const r = new SR();
-      r.continuous = true; r.interimResults = true; r.maxAlternatives = 1; r.lang = st.lang || 'en-IN';
-      r.onstart = () => { st.recStart = Date.now(); setCcErr(''); setCcStat('listening'); };
-      r.onspeechstart = () => setCcStat('hearing');
-      r.onspeechend = () => setCcStat('listening');
-      r.onresult = (ev) => {
-        if (!st.mic) return;
-        for (let i = ev.resultIndex; i < ev.results.length; i++) {
-          const text = ev.results[i][0].transcript.trim();
-          if (!text) continue;
-          const fin = ev.results[i].isFinal;
-          addCap(name, text, fin);
-          broadcast({ t: 'cap', name, text, final: fin, lang: st.lang });
-          if (fin && st.trLang && String(st.lang).split('-')[0] !== st.trLang) translateCap(name, text, st.lang);
-        }
-        st.backoff = 300;
-      };
-      r.onerror = (e) => {
-        if (e.error === 'no-speech' || e.error === 'aborted') return;
-        if (e.error === 'language-not-supported') { setCcErr('This device does not support captions in the chosen language. Pick another language.'); setCcStat('blocked'); st.fatal = true; return; }
-        setCcStat(e.error === 'not-allowed' || e.error === 'service-not-allowed' ? 'blocked' : 'retrying');
-        if (e.error === 'not-allowed' || e.error === 'service-not-allowed') { st.fatal = true; setCcErr('Captions need microphone and speech-service access (works in Chrome). Allow the mic and try again.'); }
-        else if (e.error === 'network') setCcErr('Speech service not reachable, retrying...');
-        else if (e.error === 'audio-capture') setCcErr('Captions cannot use the microphone right now, retrying...');
-      };
-      r.onend = () => {
-        if (st.recog !== r) return;
-        st.recog = null;
-        if (!want()) return;
-        setCcStat((s) => (s === 'blocked' ? s : 'starting'));
-        const quick = Date.now() - (st.recStart || 0) < 2000;
-        st.backoff = quick ? Math.min(st.backoff * 2, 5000) : 300;
-        setTimeout(startRecog, st.backoff);
-      };
-      st.recog = r;
-      try { r.start(); } catch { st.recog = null; setTimeout(startRecog, 1000); }
-    };
-    st.sync = () => {
-      const on = st.cc || st.ccReq.size > 0;
-      if (on) {
-        if (!SR) { setCcStat('unsupported'); if (!st.ccBadSent) { st.ccBadSent = true; broadcast({ t: 'ccbad' }); } }
-        else if (!window.isSecureContext) setCcStat('insecure');
-        else if (!st.mic) setCcStat('muted');
-        else if (!st.recog) setCcStat((s) => (s === 'blocked' || s === 'retrying' ? s : 'starting'));
-      } else setCcStat('off');
-      if (want()) startRecog();
-      else if (st.recog) { const r = st.recog; st.recog = null; try { r.abort(); } catch {} }
-    };
-    st.restartRecog = () => { if (st.recog) { const r = st.recog; try { r.abort(); } catch {} } };
     st.watch = setInterval(() => {
-      if (want() && !st.recog) startRecog();
       broadcast({ t: 'hb', name, mic: st.mic, cam: st.cam });
       const now = Date.now();
       // A big gap between ticks means this page was suspended: everyone looks silent only because we were asleep.
@@ -471,11 +384,11 @@ export default function useMeeting({ name, code, isHost: isHostProp, claim, stre
     };
     boot(st.isHost ? 'host' : claim ? 'claim' : 'member');
 
-    return () => { if (!st.handover) { try { st.bye && st.bye(); } catch {} } st.unbye && st.unbye(); if (st.screen) { try { st.screen.stop(); } catch {} st.screen = null; } clearInterval(st.watch); clearInterval(st.netw); st.left = true; st.cc = false; st.ccReq.clear(); st.sync(); try { st.peer.destroy(); } catch {} if (st.desk) { try { st.desk.destroy(); } catch {} st.desk = null; } st.conns = {}; st.calls = {}; };
+    return () => { if (!st.handover) { try { st.bye && st.bye(); } catch {} } st.unbye && st.unbye(); if (st.screen) { try { st.screen.stop(); } catch {} st.screen = null; } clearInterval(st.watch); clearInterval(st.netw); st.left = true; try { st.peer.destroy(); } catch {} if (st.desk) { try { st.desk.destroy(); } catch {} st.desk = null; } st.conns = {}; st.calls = {}; };
   }, [name, code, isHostProp, claim, stream]);
 
   const bcast = (msg) => Object.values(S.current.conns).forEach((c) => c.open && c.send(msg));
-  // Mic and camera are really released when off (track.stop()), so the browser's in-use light goes out.
+  // The camera is fully released when off, so its in-use light goes out. The mic is soft-muted (silenced, not released) so toggling it stays silent.
   // Turning back on gets a fresh track from the device and swaps it into every call.
   const swapTrack = (kind, track) =>
     Object.values(S.current.calls).forEach((c) => {
@@ -489,18 +402,28 @@ export default function useMeeting({ name, code, isHost: isHostProp, claim, stre
     const live = isMic ? st.mic : st.cam;
     try {
       if (live) {
-        if (!isMic && st.effStop) { st.effStop(); st.effStop = null; st.effTrack = null; setEffect('none'); }
-        (isMic ? stream.getAudioTracks() : stream.getVideoTracks()).forEach((t) => { t.stop(); stream.removeTrack(t); });
-        swapTrack(kind, blank(kind));
-        isMic ? (st.mic = false, setMic(false)) : (st.cam = false, setCam(false));
-        if (isMic) st.sync();
+        if (isMic) {
+          // Soft mute: the mic stays held but sends silence. Fully releasing and re-acquiring it made
+          // Android rebuild its audio route on every toggle, which played an audible blip.
+          stream.getAudioTracks().forEach((t) => { t.enabled = false; });
+          st.mic = false; setMic(false);
+        } else {
+          if (st.effStop) { st.effStop(); st.effStop = null; st.effTrack = null; setEffect('none'); }
+          stream.getVideoTracks().forEach((t) => { t.stop(); stream.removeTrack(t); });
+          swapTrack('video', blank('video'));
+          st.cam = false; setCam(false);
+        }
+      } else if (isMic) {
+        const cur = stream.getAudioTracks().find((t) => t.readyState === 'live' && t.label);
+        if (cur) cur.enabled = true;
+        else { const t = await getTrack('audio'); stream.addTrack(t); swapTrack('audio', t); }
+        st.mic = true; setMic(true);
       } else {
-        const t = await getTrack(kind);
+        const t = await getTrack('video');
         stream.addTrack(t);
-        swapTrack(kind, t);
-        isMic ? (st.mic = true, setMic(true)) : (st.cam = true, setCam(true));
-        if (!isMic) { setTimeout(applyQuality, 500); setLocalView(stream); }
-        if (isMic) st.sync();
+        swapTrack('video', t);
+        st.cam = true; setCam(true);
+        setTimeout(applyQuality, 500); setLocalView(stream);
       }
       bcast({ t: 'state', mic: st.mic, cam: st.cam });
     } catch { /* device unavailable */ }
@@ -528,19 +451,6 @@ export default function useMeeting({ name, code, isHost: isHostProp, claim, stre
     return () => { clearTimeout(t); window.removeEventListener('resize', on); window.removeEventListener('orientationchange', on); };
   }, [stream]);
   const react = (e) => { addFloat(e, 'You'); bcast({ t: 'react', e }); };
-  const setTrLang = async (l) => {
-    const st = S.current; st.trLang = l; setTrLangState(l); setTrStat('');
-    if (l) localStorage.setItem('meetly-trlang', l); else localStorage.removeItem('meetly-trlang');
-    if (!l) return;
-    if (!('Translator' in self)) { setTrStat('unsupported'); return; }
-    // Download the language pack now (this click counts as the user gesture Chrome needs), from the other languages we can hear.
-    try {
-      const froms = ['en', 'hi', 'gu'].filter((f) => f !== l);
-      setTrStat('loading');
-      const r = await Promise.all(froms.map((f) => st.getTr(f, l).catch(() => null)));
-      setTrStat(r.some(Boolean) ? 'ok' : 'pair');
-    } catch { setTrStat('pair'); }
-  };
   const chooseEffect = async (kind) => {
     const st = S.current;
     setEffErr('');
@@ -603,14 +513,6 @@ export default function useMeeting({ name, code, isHost: isHostProp, claim, stre
       tr.onended = () => stopShare();
     } catch (e) { /* user cancelled */ }
   };
-  const toggleCC = () => {
-    const on = !S.current.cc;
-    S.current.cc = on; S.current.fatal = false; setCc(on); setCcErr('');
-    if (!on) setCaps([]);
-    bcast({ t: 'ccreq', on });
-    S.current.sync();
-  };
-  const setCcLang = (l) => { localStorage.setItem('meetly-cclang', l); S.current.lang = l; setCcLangState(l); if (S.current.restartRecog) S.current.restartRecog(); };
   const sendFile = async (file) => {
     if (!file) return 'No file';
     if (file.size > MAX_FILE) return 'File is too large (maximum 10 MB).';
@@ -713,6 +615,7 @@ export default function useMeeting({ name, code, isHost: isHostProp, claim, stre
   const toggleHand = () => {
     const st = S.current;
     st.hand = !st.hand; st.handTs = Date.now();
+    chime(st.hand);
     if (st.hand) st.hands.me = st.handTs; else delete st.hands.me;
     bcast({ t: 'hand', on: st.hand, ts: st.handTs }); bump();
   };
@@ -754,5 +657,5 @@ export default function useMeeting({ name, code, isHost: isHostProp, claim, stre
   const moveToRoom = (id, n) => { if (!S.current.isHost) return; const a = { ...S.current.rooms }; if (n) a[id] = n; else delete a[id]; S.current.rooms = a; bcast({ t: 'bo', assign: a }); bump(); };
   const closeRooms = () => { if (!S.current.isHost) return; S.current.rooms = {}; bcast({ t: 'bo', assign: {} }); bump(); };
   const sv = S.current;
-  return { netQ, trLang, setTrLang, trStat, effect, effFps, effErr, chooseEffect, wb: sv.wb, wbAllow: sv.wbAllow, canDraw, wbStroke, wbClear, wbSetAllow, myIdWb: myId, setOnBoard: (f) => { S.current.onBoard = f; }, downloadAttendance, mode: sv.mode, waiting: sv.waiting, isWaiting: sv.isWaiting, canMod, cohosts: sv.cohosts, admit, setMode, setCohost, floats, react, setRoomsMap, moveToRoom, ccStat, ccPeerBad, leaveAsHost, nextHostName: (() => { const id = nextHostId(); return id && remotes[id] ? remotes[id].name || 'Guest' : ''; })(), ask, answerAsk, askUser, reqs: S.current.reqs, ccLang, setCcLang, hands: sv.hands, hand: sv.hand, toggleHand, lowerHand, polls: sv.polls, createPoll, votePoll, closePoll, myId, rooms: sv.rooms, myRoom, canSee, splitRooms, visitRoom, closeRooms, cc, caps, ccErr, toggleCC, sendFile, localView, sharing, startShare, stopShare, remotes, messages, mic, cam, status, endReason, hostId: S.current.hostPeer, isHost: S.current.isHost, toggleMic, toggleCam, sendMessage, actions, endForAll };
+  return { netQ, effect, effFps, effErr, chooseEffect, wb: sv.wb, wbAllow: sv.wbAllow, canDraw, wbStroke, wbClear, wbSetAllow, myIdWb: myId, setOnBoard: (f) => { S.current.onBoard = f; }, downloadAttendance, mode: sv.mode, waiting: sv.waiting, isWaiting: sv.isWaiting, canMod, cohosts: sv.cohosts, admit, setMode, setCohost, floats, react, setRoomsMap, moveToRoom, leaveAsHost, nextHostName: (() => { const id = nextHostId(); return id && remotes[id] ? remotes[id].name || 'Guest' : ''; })(), ask, answerAsk, askUser, reqs: S.current.reqs, hands: sv.hands, hand: sv.hand, toggleHand, lowerHand, polls: sv.polls, createPoll, votePoll, closePoll, myId, rooms: sv.rooms, myRoom, canSee, splitRooms, visitRoom, closeRooms, sendFile, localView, sharing, startShare, stopShare, remotes, messages, mic, cam, status, endReason, hostId: S.current.hostPeer, isHost: S.current.isHost, toggleMic, toggleCam, sendMessage, actions, endForAll };
 }

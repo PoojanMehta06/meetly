@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import useMeeting from '../hooks/useMeeting.js';
 import VideoGrid from './VideoGrid.jsx';
 import Chat from './Chat.jsx';
@@ -16,8 +17,6 @@ import { ChatIcon, PeopleIcon, HandIcon, PollIcon, MicIcon } from './Icons.jsx';
 
 const PHONE = typeof window !== 'undefined' && window.matchMedia('(pointer: coarse)').matches && Math.min(window.screen.width, window.screen.height) < 820;
 const TITLES = { chat: 'Chat', people: 'People', polls: 'Polls', rooms: 'Breakout rooms', board: 'Whiteboard' };
-const TR = [['en', 'English'], ['hi', 'Hindi'], ['gu', 'Gujarati'], ['mr', 'Marathi'], ['es', 'Spanish'], ['fr', 'French'], ['de', 'German']];
-const LANGS = [['en-IN', 'English (India)'], ['hi-IN', 'Hindi'], ['gu-IN', 'Gujarati'], ['en-US', 'English (US)']];
 
 export default function Room({ name, code, isHost: isHostProp, claim, stream, onExit }) {
   const m = useMeeting({ name, code, isHost: isHostProp, claim, stream });
@@ -33,8 +32,36 @@ export default function Room({ name, code, isHost: isHostProp, claim, stream, on
   backRef.current = () => { if (confirmEnd) { setConfirmEnd(false); return true; } if (open) { closePanel(); return true; } setConfirmEnd(true); return true; };
   useEffect(() => { window.meetlyBack = () => backRef.current(); return () => { delete window.meetlyBack; }; }, []);
 
+  // Picture-in-Picture: a floating mini-call window. Document PiP (recent Chrome/Edge desktop) shows live tiles
+  // for everyone; elsewhere it falls back to the browser's single-video PiP. The media-session handler below lets
+  // Chrome open it automatically when the tab goes to the background, where the browser allows that.
+  const [pipWin, setPipWin] = useState(null);
+  const openPip = async () => {
+    if (pipWin) { try { pipWin.close(); } catch {} setPipWin(null); return; }
+    try {
+      if (window.documentPictureInPicture && window.documentPictureInPicture.requestWindow) {
+        const w = await window.documentPictureInPicture.requestWindow({ width: 380, height: 260 });
+        [...document.styleSheets].forEach((s) => {
+          try {
+            if (s.href) { const l = w.document.createElement('link'); l.rel = 'stylesheet'; l.href = s.href; w.document.head.appendChild(l); }
+            else if (s.ownerNode) w.document.head.appendChild(s.ownerNode.cloneNode(true));
+          } catch {}
+        });
+        w.document.documentElement.className = document.documentElement.className;
+        Object.keys(document.documentElement.dataset).forEach((k) => { w.document.documentElement.dataset[k] = document.documentElement.dataset[k]; });
+        w.document.body.className = 'pipbody';
+        setPipWin(w);
+        w.addEventListener('pagehide', () => setPipWin(null));
+      } else {
+        const v = [...document.querySelectorAll('video')].find((x) => x.srcObject && x.readyState > 1 && !x.paused);
+        if (v && v.requestPictureInPicture) await v.requestPictureInPicture();
+      }
+    } catch {}
+  };
+  const canPip = typeof window !== 'undefined' && !!((window.documentPictureInPicture && window.documentPictureInPicture.requestWindow) || document.pictureInPictureEnabled);
+
   // Keep the call usable in the background: lock-screen / notification controls and auto Picture-in-Picture where the browser has them.
-  const ctl = useRef({}); ctl.current = { mic: m.toggleMic, cam: m.toggleCam, leave: () => setConfirmEnd(true) };
+  const ctl = useRef({}); ctl.current = { mic: m.toggleMic, cam: m.toggleCam, leave: () => setConfirmEnd(true), pip: openPip };
   useEffect(() => {
     const ms = navigator.mediaSession; if (!ms) return undefined;
     const set = (a, f) => { try { ms.setActionHandler(a, f); } catch {} };
@@ -42,7 +69,7 @@ export default function Room({ name, code, isHost: isHostProp, claim, stream, on
     set('togglemicrophone', () => ctl.current.mic());
     set('togglecamera', () => ctl.current.cam());
     set('hangup', () => ctl.current.leave());
-    set('enterpictureinpicture', () => { const v = [...document.querySelectorAll('video')].find((x) => x.srcObject && x.readyState > 1 && !x.paused); if (v && v.requestPictureInPicture) v.requestPictureInPicture().catch(() => {}); });
+    set('enterpictureinpicture', () => ctl.current.pip());
     return () => { ['togglemicrophone', 'togglecamera', 'hangup', 'enterpictureinpicture'].forEach((x) => set(x, null)); try { ms.metadata = null; ms.playbackState = 'none'; } catch {} };
   }, [code]);
 
@@ -76,9 +103,11 @@ export default function Room({ name, code, isHost: isHostProp, claim, stream, on
     const s = seen.current;
     const fresh = m.messages.slice(s.msgs); s.msgs = m.messages.length;
     const others = fresh.filter((x) => x.from !== 'You');
-    others.forEach((x) => pop(`${x.from}: ${x.text || (x.file ? 'sent a file' : '')}`.slice(0, 90), 'chat'));
-    if (others.length && !chatOpen) setUnread((u) => u + others.length);
-  }, [m.messages.length]);
+    if (others.length && !chatOpen) {
+      others.forEach((x) => pop(`${x.from}: ${x.text || (x.file ? 'sent a file' : '')}`.slice(0, 90), 'chat'));
+      setUnread((u) => u + others.length);
+    }
+  }, [m.messages.length, chatOpen]);
   useEffect(() => { if (chatOpen) setUnread(0); }, [chatOpen, m.messages.length]);
   useEffect(() => {
     const s = seen.current, now = {};
@@ -145,24 +174,14 @@ export default function Room({ name, code, isHost: isHostProp, claim, stream, on
       <div className="snacks" aria-live="polite">
         {toasts.map((t) => <div key={t.id} className="snack slide-up"><span className="snackic">{{ chat: <ChatIcon size={18} />, join: <PeopleIcon size={18} />, leave: <PeopleIcon size={18} />, hand: <HandIcon size={18} />, poll: <PollIcon size={18} />, ask: <MicIcon size={18} /> }[t.icon]}</span><span>{t.text}</span></div>)}
       </div>
-      {m.cc && (
-        <div className="captions">
-          <div className="capmeta"><span>Live captions</span>
-            <select value={m.ccLang} onChange={(e) => m.setCcLang(e.target.value)} title="The language you speak">
-              {LANGS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
-            </select>
-            <select value={m.trLang} onChange={(e) => m.setTrLang(e.target.value)} title="Translate other people's captions into this language (on your device)">
-              <option value="">Translate: off</option>{TR.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
-            </select></div>
-          {m.trLang && <div className="note">{{ unsupported: 'Translation needs a recent desktop Chrome (on-device Translator). Showing original captions.', loading: 'Preparing the language packs on this device...', needgesture: 'Chrome needs you to pick the language again to download the pack.', pair: 'This language pair is not available on this device. Showing the original.', ok: 'Translated on your device. Nothing is sent to a server.' }[m.trStat] || ''}</div>}
-          <div className={'ccstat ' + m.ccStat}>{{ unsupported: 'This browser cannot do live captions (use Chrome or Edge).', insecure: 'Captions need a secure (https) page.', muted: 'Your mic is muted, so your speech is not captioned.', starting: 'Starting captions...', listening: 'Listening (' + m.ccLang + ')', hearing: 'Hearing you', blocked: 'Captions blocked. Allow the microphone and speech service for this site, then toggle CC.', retrying: 'Speech service interrupted, retrying...' }[m.ccStat] || ''}</div>
-          {Object.keys(m.ccPeerBad).length > 0 && <div className="note">{Object.keys(m.ccPeerBad).map((id) => (m.remotes[id] && m.remotes[id].name) || 'Someone').join(', ')}: this device cannot caption speech, so their words will not appear.</div>}
-          {m.ccErr && <div className="note">{m.ccErr}</div>}
-          {!m.ccErr && m.caps.length === 0 && <span className="muted">Listening... speak and your words show here.</span>}
-          {m.caps.map((c) => <div key={c.name} className="cap"><b>{c.name}:</b> {[...c.finals, c.interim].filter(Boolean).join(' ')}</div>)}
-        </div>
+      {pipWin && createPortal(
+        <div className="pipgrid">
+          <PipTile stream={m.localView} name={name + ' (You)'} mic={m.mic} cam={m.cam} mirror />
+          {Object.entries(m.remotes).map(([id, r]) => <PipTile key={id} stream={r.stream} name={r.name || 'Guest'} mic={r.mic !== false} cam={r.cam !== false} />)}
+        </div>,
+        pipWin.document.body
       )}
-      <Dock onReact={m.react} canShare={canShare} onNoShare={() => pop("Screen sharing isn't available on mobile browsers. Use a laptop to present.", 'ask')} mic={m.mic} cam={m.cam} isHost={isHost} sharing={m.sharing} onShare={m.startShare} cc={m.cc} onCC={m.toggleCC}
+      <Dock onReact={m.react} canShare={canShare} onNoShare={() => pop(isAndroidBrowser() ? 'Install the Android app to share your screen.' : "Screen sharing isn't available on mobile browsers. Use a laptop to present.", 'ask')} mic={m.mic} cam={m.cam} isHost={isHost} sharing={m.sharing} onShare={m.startShare} pip={pipWin != null} canPip={canPip} onPip={openPip}
         hand={m.hand} onHand={m.toggleHand} onMic={m.toggleMic} onCam={m.toggleCam}
         onEnd={() => (isHost ? setConfirmEnd(true) : onExit())} />
       {m.ask && (
@@ -182,6 +201,22 @@ export default function Room({ name, code, isHost: isHostProp, claim, stream, on
             <button className="btn ghost" onClick={() => setConfirmEnd(false)}>Cancel</button></div>
         </div></div>
       )}
+    </div>
+  );
+}
+
+// One live tile inside the Picture-in-Picture window. Clones the stream, so the main grid is untouched.
+function PipTile({ stream, name, mic, cam, mirror = false }) {
+  const r = useRef();
+  useEffect(() => {
+    const v = r.current;
+    if (v) { v.srcObject = stream || null; if (stream) v.play().catch(() => {}); }
+  }, [stream]);
+  return (
+    <div className="piptile">
+      <video ref={r} autoPlay playsInline muted style={{ opacity: cam ? 1 : 0, transform: mirror ? 'scaleX(-1)' : undefined }} />
+      {!cam && <div className="pipavatar">{((name || '?')[0] || '?').toUpperCase()}</div>}
+      <span className="piplabel">{mic ? '' : '\u{1F507} '}{name}</span>
     </div>
   );
 }

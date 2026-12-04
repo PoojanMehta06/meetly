@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { MicIcon, MicOffIcon, VideoIcon, VideoOffIcon, PresentIcon, ChatIcon, PeopleIcon, EndIcon, HandIcon, PollIcon, RoomsIcon, BoardIcon } from './Icons.jsx';
+import { MicIcon, MicOffIcon, VideoIcon, VideoOffIcon, PresentIcon, ChatIcon, PeopleIcon, EndIcon, HandIcon, PollIcon, RoomsIcon, BoardIcon, PipIcon } from './Icons.jsx';
 
 // Left rail = class tools. Floating dock = call controls.
 export function Rail({ panel, onPanel, pollBadge, handsCount, chatBadge = 0, roomsBadge = 0 }) {
@@ -20,7 +20,7 @@ export function Rail({ panel, onPanel, pollBadge, handsCount, chatBadge = 0, roo
 }
 
 const EMOJI = ['\u{1F44D}', '\u{1F44F}', '\u2764\uFE0F', '\u{1F602}', '\u{1F62E}', '\u{1F389}'];
-export default function Dock({ onReact, canShare = true, onNoShare, mic, cam, isHost, sharing, onShare, cc, onCC, hand, onHand, onMic, onCam, onEnd }) {
+export default function Dock({ onReact, canShare = true, onNoShare, mic, cam, isHost, sharing, onShare, pip, canPip, onPip, hand, onHand, onMic, onCam, onEnd }) {
   const [tray, setTray] = useState(false);
   return (
     <div className="dock">
@@ -30,7 +30,7 @@ export default function Dock({ onReact, canShare = true, onNoShare, mic, cam, is
       <button className={'round ' + (tray ? 'active' : '')} onClick={() => setTray(!tray)} title="Reactions" aria-label="Reactions">{'\u{1F642}'}</button>
       <button className={'round ' + (hand ? 'active' : '')} onClick={onHand} title={hand ? 'Lower hand' : 'Raise hand'}><HandIcon /></button>
       <button className={'round ' + (sharing ? 'active' : '')} onClick={canShare ? onShare : onNoShare} title={canShare ? (sharing ? 'Stop presenting' : 'Present your screen') : 'Screen sharing is not available on mobile browsers'} style={canShare ? undefined : { opacity: 0.45 }}><PresentIcon /></button>
-      <button className={'round cc ' + (cc ? 'active' : '')} onClick={onCC} title={cc ? 'Turn off captions' : 'Turn on live captions'}>CC</button>
+      {canPip && <button className={'round ' + (pip ? 'active' : '')} onClick={onPip} title={pip ? 'Close the mini call window' : 'Open a mini call window (Picture-in-Picture)'}><PipIcon /></button>}
       <button className="round end" onClick={onEnd} title={isHost ? 'End meeting for all' : 'Leave'}><EndIcon /></button>
     </div>
   );

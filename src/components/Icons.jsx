@@ -22,3 +22,9 @@ export const Logo = ({ size = 32 }) => (
     <circle cx="32" cy="25.5" r="5.5" fill="var(--logo-b)" />
   </svg>
 );
+export const PipIcon = ({ size = 22 }) => (
+  <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <rect x="2.5" y="4.5" width="19" height="15" rx="3" />
+    <rect x="12" y="11.5" width="6.5" height="5" rx="1.2" fill="currentColor" stroke="none" />
+  </svg>
+);
