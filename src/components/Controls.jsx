@@ -1,28 +1,31 @@
-import { useEffect, useState } from 'react';
-import { MicIcon, MicOffIcon, VideoIcon, VideoOffIcon, PresentIcon, ChatIcon, PeopleIcon, EndIcon } from './Icons.jsx';
+import { MicIcon, MicOffIcon, VideoIcon, VideoOffIcon, PresentIcon, ChatIcon, PeopleIcon, EndIcon, HandIcon, PollIcon, RoomsIcon } from './Icons.jsx';
 
-export default function Controls({ code, mic, cam, isHost, sharing, onShare, cc, onCC, panel, onPanel, onMic, onCam, onEnd, onCopy, copied }) {
-  const [now, setNow] = useState(new Date());
-  useEffect(() => { const t = setInterval(() => setNow(new Date()), 15000); return () => clearInterval(t); }, []);
-  const time = now.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+// Left rail = class tools. Floating dock = call controls.
+export function Rail({ panel, onPanel, pollBadge, handsCount }) {
+  const t = (id, label, Icon, badge) => (
+    <button key={id} className={'railbtn' + (panel === id ? ' active' : '')} onClick={() => onPanel(id)} title={label}>
+      <Icon size={22} /><span>{label}</span>{badge > 0 && <i className="dot">{badge}</i>}
+    </button>
+  );
   return (
-    <div className="bar">
-      <div className="barleft">
-        <span>{time}</span><span className="sep">|</span>
-        <button className="linkbtn" onClick={onCopy} title="Copy invite link">{copied ? 'Link copied!' : code}</button>
-      </div>
-      <div className="barmid">
-        <button className={'round ' + (mic ? '' : 'off')} onClick={onMic} title={mic ? 'Mute' : 'Unmute'}>{mic ? <MicIcon /> : <MicOffIcon />}</button>
-        <button className={'round ' + (cam ? '' : 'off')} onClick={onCam} title={cam ? 'Turn off camera' : 'Turn on camera'}>{cam ? <VideoIcon /> : <VideoOffIcon />}</button>
-        <button className={'round ' + (sharing ? 'active' : '')} onClick={onShare} title={sharing ? 'Stop presenting' : 'Present your screen'}><PresentIcon /></button>
-        <button className={'round cc ' + (cc ? 'active' : '')} onClick={onCC} title={cc ? 'Turn off captions' : 'Turn on live captions'}>CC</button>
-        <button className="round end" onClick={onEnd} title={isHost ? 'End meeting for all' : 'Leave call'}><EndIcon /></button>
-        {isHost && <span className="endlabel">End for all</span>}
-      </div>
-      <div className="barright">
-        <button className={'round ' + (panel === 'people' ? 'active' : '')} onClick={() => onPanel('people')} title="People"><PeopleIcon /></button>
-        <button className={'round ' + (panel === 'chat' ? 'active' : '')} onClick={() => onPanel('chat')} title="Chat"><ChatIcon /></button>
-      </div>
+    <nav className="rail">
+      {t('people', 'People', PeopleIcon, handsCount)}
+      {t('chat', 'Chat', ChatIcon, 0)}
+      {t('polls', 'Polls', PollIcon, pollBadge)}
+      {t('rooms', 'Rooms', RoomsIcon, 0)}
+    </nav>
+  );
+}
+
+export default function Dock({ mic, cam, isHost, sharing, onShare, cc, onCC, hand, onHand, onMic, onCam, onEnd }) {
+  return (
+    <div className="dock">
+      <button className={'round ' + (mic ? '' : 'off')} onClick={onMic} title={mic ? 'Mute' : 'Unmute'}>{mic ? <MicIcon /> : <MicOffIcon />}</button>
+      <button className={'round ' + (cam ? '' : 'off')} onClick={onCam} title={cam ? 'Turn off camera' : 'Turn on camera'}>{cam ? <VideoIcon /> : <VideoOffIcon />}</button>
+      <button className={'round ' + (hand ? 'active' : '')} onClick={onHand} title={hand ? 'Lower hand' : 'Raise hand'}><HandIcon /></button>
+      <button className={'round ' + (sharing ? 'active' : '')} onClick={onShare} title={sharing ? 'Stop presenting' : 'Present your screen'}><PresentIcon /></button>
+      <button className={'round cc ' + (cc ? 'active' : '')} onClick={onCC} title={cc ? 'Turn off captions' : 'Turn on live captions'}>CC</button>
+      <button className="round end" onClick={onEnd} title={isHost ? 'End meeting for all' : 'Leave'}><EndIcon /></button>
     </div>
   );
 }

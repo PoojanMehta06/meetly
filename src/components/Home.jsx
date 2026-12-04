@@ -16,20 +16,24 @@ export default function Home({ onStart, initialError }) {
       <header className="topbar"><Brand /></header>
       <main className="home">
         <div className="hero slide-up">
-          <h1>Video calls and meetings for everyone</h1>
-          <p>Connect, chat and meet from anywhere with Meetly.</p>
+          <span className="pill">Free, no sign-up, runs in your browser</span>
+          <h1>Your class, your crew, <span className="grad">one link.</span></h1>
+          <p>Meetly is the quick way to hop on a call with friends or run a class. Raise hands, run polls, split into breakout rooms.</p>
           <div className="actions">
-            <button className="btn primary big" onClick={() => onStart(makeCode(), true)}>New meeting</button>
+            <button className="btn primary big" onClick={() => onStart(makeCode(), true)}>Start a room</button>
             <form onSubmit={join} className="codeform">
-              <input placeholder="Enter a code or link" value={text}
+              <input placeholder="Got a code or link?" value={text}
                 onChange={(e) => { setText(e.target.value); setErr(''); }} />
-              <button type="submit" className="btn text" disabled={!text.trim()}>Join</button>
+              <button type="submit" className="btn ghost" disabled={!text.trim()}>Hop in</button>
             </form>
           </div>
           {err && <div className="error">{err}</div>}
         </div>
         <div className="hero-art slide-up delay">
-          <div className="art-card"><Brand /><p>Start a meeting, share the code, and everyone joins in a click. Up to 12 people.</p></div>
+          <div className="art-card">
+            <div className="art-tiles"><i style={{ background: 'linear-gradient(135deg,#8b6bff,#ff6a55)' }} /><i style={{ background: 'linear-gradient(135deg,#38e0b0,#8b6bff)' }} /><i style={{ background: 'linear-gradient(135deg,#ffc247,#ff6a55)' }} /><i className="hand">&#9995;</i></div>
+            <ul className="perks"><li>Raise hand and see who is next</li><li>Polls with live results</li><li>Breakout rooms</li><li>Screen share, captions, files</li></ul>
+          </div>
         </div>
       </main>
     </div>

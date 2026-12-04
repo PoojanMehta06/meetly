@@ -9,10 +9,16 @@ export const PresentIcon = (p) => <P {...p}><path d="M21 3H3a2 2 0 0 0-2 2v12a2 
 export const ChatIcon = (p) => <P {...p}><path d="M20 2H4a2 2 0 0 0-2 2v18l4-4h14a2 2 0 0 0 2-2V4a2 2 0 0 0-2-2z"/></P>;
 export const PeopleIcon = (p) => <P {...p}><path d="M16 11a3 3 0 1 0-3-3 3 3 0 0 0 3 3zm-8 0a3 3 0 1 0-3-3 3 3 0 0 0 3 3zm0 2c-2.3 0-7 1.2-7 3.5V19h14v-2.5C15 14.2 10.3 13 8 13zm8 0c-.3 0-.6 0-1 .1 1.2.8 2 1.9 2 3.4V19h6v-2.5c0-2.3-4.7-3.5-7-3.5z"/></P>;
 export const EndIcon = (p) => <P {...p}><path d="M12 9c-3.3 0-6.4 1-8.9 2.8-.4.4-.6.9-.6 1.4 0 .4.2.8.5 1.1l1.9 1.9c.4.4 1 .5 1.5.2l2.3-1.2c.4-.2.7-.6.7-1.1v-1.9c1.1-.4 2.2-.5 3.3-.5s2.2.1 3.3.5v1.9c0 .5.3.9.7 1.1l2.3 1.2c.5.3 1.1.2 1.5-.2l1.9-1.9c.3-.3.5-.7.5-1.1 0-.5-.2-1-.6-1.4C18.400 10 15.300 9 12 9z"/></P>;
+export const HandIcon = (p) => <P {...p}><path d="M21 7a2 2 0 0 0-2-2 2 2 0 0 0-.7.1A2 2 0 0 0 15 4a2 2 0 0 0-1.2.4A2 2 0 0 0 11 3.3a2 2 0 0 0-2 2V12l-1.6-2.1a1.7 1.7 0 0 0-2.7 2l4.2 6.4A5 5 0 0 0 13 20.5h2.5a5.5 5.5 0 0 0 5.5-5.5z"/></P>;
+export const PollIcon = (p) => <P {...p}><path d="M5 9h3v10H5zm5.5-5h3v15h-3zM16 13h3v6h-3z"/></P>;
+export const BoardIcon = (p) => <P {...p}><path d="M3 17.3V21h3.7l10.9-10.9-3.7-3.7zM20.7 7a1 1 0 0 0 0-1.4l-2.3-2.3a1 1 0 0 0-1.4 0l-1.8 1.8 3.7 3.7z"/></P>;
+export const RoomsIcon = (p) => <P {...p}><path d="M3 3h8v8H3zm10 0h8v8h-8zM3 13h8v8H3zm10 0h8v8h-8z"/></P>;
 export const Logo = ({ size = 32 }) => (
   <svg width={size} height={size} viewBox="0 0 48 48" aria-hidden="true">
-    <rect width="48" height="48" rx="12" fill="#1a73e8" />
-    <rect x="9" y="14" width="19" height="20" rx="4" fill="#fff" />
-    <path d="M31 21l9-5.5v17L31 27z" fill="#fff" />
+    <defs><linearGradient id="lg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stopColor="#8b6bff" /><stop offset="1" stopColor="#ff6a55" /></linearGradient></defs>
+    <rect width="48" height="48" rx="16" fill="url(#lg)" />
+    <circle cx="19" cy="24" r="9" fill="#fff" fillOpacity=".95" />
+    <circle cx="30" cy="24" r="9" fill="#ffc247" fillOpacity=".92" />
+    <path d="M19 15.5a9 9 0 0 1 0 17 9 9 0 0 1 0-17z" fill="#ff6a55" fillOpacity=".0" />
   </svg>
 );

@@ -3,14 +3,19 @@ import useMeeting from '../hooks/useMeeting.js';
 import VideoGrid from './VideoGrid.jsx';
 import Chat from './Chat.jsx';
 import People from './People.jsx';
-import Controls from './Controls.jsx';
+import Polls from './Polls.jsx';
+import Rooms from './Rooms.jsx';
+import Dock, { Rail } from './Controls.jsx';
 import Brand from './Brand.jsx';
 import { inviteLink } from '../utils.js';
+
+const TITLES = { chat: 'Chat', people: 'People', polls: 'Polls', rooms: 'Breakout rooms' };
+const LANGS = [['en-IN', 'English (India)'], ['hi-IN', 'Hindi'], ['gu-IN', 'Gujarati'], ['en-US', 'English (US)']];
 
 export default function Room({ name, code, isHost, stream, onExit }) {
   const m = useMeeting({ name, code, isHost, stream });
   const [panel, setPanel] = useState('chat');
-  const [open, setOpen] = useState(true);
+  const [open, setOpen] = useState(false);
   const [copied, setCopied] = useState(false);
   const [confirmEnd, setConfirmEnd] = useState(false);
 
@@ -19,8 +24,10 @@ export default function Room({ name, code, isHost, stream, onExit }) {
     setCopied(true); setTimeout(() => setCopied(false), 1800);
   };
   const choosePanel = (p) => { if (open && panel === p) setOpen(false); else { setPanel(p); setOpen(true); } };
-  const leave = () => { onExit(); };
   const end = () => { m.endForAll(); setTimeout(onExit, 300); };
+  const people = 1 + Object.keys(m.remotes).length;
+  const openPolls = m.polls.filter((p) => p.open && p.votes[m.myId || 'me'] === undefined).length;
+  const handsCount = Object.keys(m.hands).length;
 
   if (m.status === 'ended')
     return (
@@ -31,37 +38,53 @@ export default function Room({ name, code, isHost, stream, onExit }) {
     );
   return (
     <div className="room fade-in">
-      <div className="roomtop"><Brand /><span className="role">{isHost ? 'You are the host' : 'Participant'}</span>
-        {m.sharing && <span className="presenting-banner">You are presenting <button className="btn small danger" onClick={m.stopShare}>Stop presenting</button></span>}
+      <div className="roomtop"><Brand />
+        <button className="codepill" onClick={copy} title="Copy invite link">{copied ? 'Link copied!' : code}</button>
+        <span className="role">{isHost ? 'Host' : 'Member'} - {people} here</span>
+        {m.myRoom > 0 && <span className="role">Breakout room {m.myRoom}</span>}
+        {m.sharing && <span className="presenting-banner">You are presenting <button className="btn small danger" onClick={m.stopShare}>Stop</button></span>}
         {m.status === 'connecting' && <span className="muted">Connecting...</span>}</div>
       <div className="stage">
-        <VideoGrid name={name} isHost={isHost} local={m.localView} mic={m.mic} cam={m.cam} sharing={m.sharing} remotes={m.remotes} hostId={m.hostId} />
+        <Rail panel={open ? panel : ''} onPanel={choosePanel} pollBadge={openPolls} handsCount={handsCount} />
+        <VideoGrid name={name} isHost={isHost} local={m.localView} mic={m.mic} cam={m.cam} sharing={m.sharing} hand={m.hand} remotes={m.remotes} hostId={m.hostId} hands={m.hands} canSee={m.canSee} />
         {open && (
           <aside className="side slide-in-right">
-            <div className="sidehead">{panel === 'chat' ? 'In-call messages' : `People (${1 + Object.keys(m.remotes).length})`}
+            <div className="sidehead">{TITLES[panel]}{panel === 'people' ? ` (${people})` : ''}
               <button className="linkbtn" onClick={() => setOpen(false)}>Close</button></div>
-            {panel === 'chat'
-              ? <Chat messages={m.messages} onSend={m.sendMessage} onFile={m.sendFile} />
-              : <People name={name} isHost={isHost} remotes={m.remotes} hostId={m.hostId} mic={m.mic} cam={m.cam} actions={m.actions} />}
+            {panel === 'chat' && <Chat messages={m.messages} onSend={m.sendMessage} onFile={m.sendFile} />}
+            {panel === 'people' && <People name={name} isHost={isHost} remotes={m.remotes} hostId={m.hostId} mic={m.mic} cam={m.cam} actions={m.actions} hands={m.hands} onLower={m.lowerHand} reqs={m.reqs} onAsk={m.askUser} />}
+            {panel === 'polls' && <Polls polls={m.polls} isHost={isHost} myId={m.myId} onCreate={m.createPoll} onVote={m.votePoll} onClose={m.closePoll} />}
+            {panel === 'rooms' && <Rooms isHost={isHost} rooms={m.rooms} myRoom={m.myRoom} people={people} hostId={m.hostId} onSplit={m.splitRooms} onVisit={m.visitRoom} onClose={m.closeRooms} />}
           </aside>
         )}
       </div>
       {m.cc && (
         <div className="captions">
+          <div className="capmeta"><span>Live captions</span>
+            <select value={m.ccLang} onChange={(e) => m.setCcLang(e.target.value)} title="The language you speak">
+              {LANGS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+            </select></div>
           {m.ccErr && <div className="note">{m.ccErr}</div>}
-          {!m.ccErr && m.caps.length === 0 && <span className="muted">Captions on. Waiting for someone to speak...</span>}
-          {m.caps.map((c) => <div key={c.name} className="cap"><b>{c.name}:</b> {c.text}</div>)}
+          {!m.ccErr && m.caps.length === 0 && <span className="muted">Listening... speak and your words show here.</span>}
+          {m.caps.map((c) => <div key={c.name} className="cap"><b>{c.name}:</b> {[...c.finals, c.interim].filter(Boolean).join(' ')}</div>)}
         </div>
       )}
-      <Controls code={code} mic={m.mic} cam={m.cam} isHost={isHost} sharing={m.sharing} onShare={m.startShare} cc={m.cc} onCC={m.toggleCC} panel={open ? panel : ''}
-        onPanel={choosePanel} onMic={m.toggleMic} onCam={m.toggleCam}
-        onEnd={() => (isHost ? setConfirmEnd(true) : leave())} onCopy={copy} copied={copied} />
+      <Dock mic={m.mic} cam={m.cam} isHost={isHost} sharing={m.sharing} onShare={m.startShare} cc={m.cc} onCC={m.toggleCC}
+        hand={m.hand} onHand={m.toggleHand} onMic={m.toggleMic} onCam={m.toggleCam}
+        onEnd={() => (isHost ? setConfirmEnd(true) : onExit())} />
+      {m.ask && (
+        <div className="askbar slide-up" role="alert">
+          <span>The host asks you to {m.ask.kind === 'mic' ? 'unmute your mic' : 'turn on your camera'}.</span>
+          <button className="btn primary small" onClick={() => m.answerAsk(true)}>Accept</button>
+          <button className="btn small" onClick={() => m.answerAsk(false)}>Decline</button>
+        </div>
+      )}
       {confirmEnd && (
         <div className="overlay fade-in"><div className="card slide-up">
-          <h2>End meeting for everyone?</h2>
-          <p className="muted">Because you are the host, the meeting ends for all participants.</p>
-          <div className="row"><button className="btn text" onClick={() => setConfirmEnd(false)}>Cancel</button>
-            <button className="btn danger" onClick={end}>End for all</button></div>
+          <h2>Leave or end?</h2>
+          <p className="muted">You are the host. Ending closes the meeting for all members.</p>
+          <div className="row"><button className="btn ghost" onClick={() => setConfirmEnd(false)}>Cancel</button>
+            <button className="btn danger" onClick={end}>End meeting for all</button></div>
         </div></div>
       )}
     </div>

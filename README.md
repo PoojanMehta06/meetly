@@ -7,25 +7,26 @@ A Google Meet style video meeting app built with React, Vite and WebRTC (PeerJS)
 ![Home](docs/home.png)
 
 ## Features
-- New meeting makes a Meet-style code (`abc-defg-hij`). Join by code or invite link (`/?room=abc-defg-hij`).
+- Start a room and get a code like `abc-defg-hij`. Join by code or invite link (`/?room=abc-defg-hij`).
+- Own look: violet and coral palette, a left tool rail and a floating control dock.
 - Lobby with camera preview, name, mic and camera toggles.
 - Full mesh video and audio, up to 12 people.
-- Roles: the creator is the Host, everyone else is a Participant.
-- Host controls: mute, turn camera off, remove a participant, end meeting for all.
-- Screen sharing (Present button), shown as a large tile.
-- Live captions (CC) using the browser Web Speech API.
-- File sharing in chat (up to 10 MB per file).
-- In-call chat, clock and meeting code bar.
-- Dark UI with animations. Mobile layout with bottom sheets for People and Chat.
+- Roles: the creator is the Host, everyone else is a Member.
+- Host controls: mute, turn camera off, remove, end meeting for all. The host can also ask a member to unmute or turn the camera on. The member gets Accept or Decline, nothing is forced.
+- Class mode: raise hand (people with a raised hand are listed first, the host can lower hands) and polls (host launches, everyone votes, live results, host closes).
+- Screen sharing, shown as a large tile.
+- Live captions in your own language (English India, Hindi, Gujarati, English US) with interim text. Uses the browser Web Speech API and restarts itself when Chrome ends a session.
+- File sharing in chat (up to 10 MB per file) and in-call chat.
+- Mobile layout with bottom sheets for tools.
 
-| Lobby | In call | Host controls |
+| Home | Lobby | In call (desktop) |
 |---|---|---|
-| ![Lobby](docs/lobby.png) | ![Call](docs/call.png) | ![Host](docs/host-controls.png) |
+| ![Home](docs/home.png) | ![Lobby](docs/lobby.png) | ![Call](docs/call.png) |
 
 Mobile (390x844):
 
-![Mobile 1](docs/mobile-1.png)
-![Mobile 2](docs/mobile-2.png)
+![Mobile call](docs/mobile-1.png)
+![Mobile polls](docs/mobile-2.png)
 
 ## Setup
 1. Install Node.js 18+.
@@ -39,7 +40,7 @@ Build: `npm run build`. Deploy: `npx vercel deploy --prod` (`vercel.json` rewrit
 ## Project structure
 - `src/App.jsx` home, lobby and room stages
 - `src/hooks/useMeeting.js` PeerJS mesh, roles, host controls, screen share, captions, files
-- `src/components/` Home, Lobby, Room, VideoGrid, VideoTile, Chat, People, Controls, Brand, Icons
+- `src/components/` Home, Lobby, Room, VideoGrid, VideoTile, Chat, People, Polls, Controls, Brand, Icons
 - `src/styles.css` all styling
 
 ## Known limits
@@ -47,9 +48,10 @@ Build: `npm run build`. Deploy: `npx vercel deploy --prod` (`vercel.json` rewrit
 - No TURN server. Strict networks or some mobile data connections may fail to connect.
 - Host controls are enforced in the app only. There is no server, so a modified client could ignore them. If the host leaves or closes the tab, the meeting ends for everyone.
 - Peers find each other through the free public PeerJS cloud server.
-- Live captions need a browser with Web Speech support (Chrome) and only caption your own voice locally and share it. Real speech has had limited testing.
+- Live captions need Chrome (Web Speech API). Each person's browser captions their own voice and shares the text. Chrome sends audio to Google's speech service. Automated tests use a simulated recogniser, so real speech accuracy depends on your mic and language.
 - Files are capped at 10 MB.
-- Tested with automated headless Chrome tabs and mobile emulation. Real phones and other networks have not been tested.
+- Tested with automated headless Chrome tabs and mobile emulation. Real phones and other networks have limited testing.
+- Roadmap: breakout rooms, a larger SFU based version with TURN, and meeting summaries.
 
 ## License
 MIT, see [LICENSE](LICENSE).

@@ -51,13 +51,13 @@ export default function Lobby({ code, isHost, onJoin, onBack }) {
           </div>
         </div>
         <form className="joinbox slide-up delay" onSubmit={go}>
-          <h2>{isHost ? 'Your new meeting' : 'Ready to join?'}</h2>
+          <h2>{isHost ? 'Your room is ready' : 'Ready to hop in?'}</h2>
           <div className="codechip">{code}</div>
-          <p className="muted">{isHost ? 'You will be the host.' : 'You will join as a participant.'}</p>
+          <p className="muted">{isHost ? 'You will be the host.' : 'You will join as a member.'}</p>
           <input autoFocus placeholder="Your name" value={name} onChange={(e) => setName(e.target.value)} />
           {note && <div className="note">{note}</div>}
-          <button className="btn primary big" type="submit" disabled={!name.trim() || !stream}>{isHost ? 'Start meeting' : 'Join now'}</button>
-          <button type="button" className="btn text" onClick={onBack}>Back</button>
+          <button className="btn primary big" type="submit" disabled={!name.trim() || !stream}>{isHost ? 'Start the room' : 'Hop in'}</button>
+          <button type="button" className="btn ghost" onClick={onBack}>Back</button>
         </form>
       </main>
     </div>
