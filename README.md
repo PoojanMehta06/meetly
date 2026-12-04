@@ -58,3 +58,7 @@ Build: `npm run build`. Deploy: `npx vercel deploy --prod` (`vercel.json` rewrit
 
 ## License
 MIT, see [LICENSE](LICENSE).
+
+## Look and video (ship 3)
+- Material 3 tonal dark theme with frosted-glass panels (dock, sidebars, dialogs). Solid fallback where backdrop-filter is missing or reduced transparency is on; lighter blur on phones.
+- Video is never cropped: tiles use full-frame (object-fit: contain), no forced aspect ratio. Phones in portrait request a portrait camera frame (720x1280), laptops 1280x720.

@@ -2,6 +2,15 @@ import { useEffect, useRef, useState } from 'react';
 import Brand from './Brand.jsx';
 import { MicIcon, MicOffIcon, VideoIcon, VideoOffIcon } from './Icons.jsx';
 
+// No forced aspect ratio or crop: ask for a size hint that matches the device. Phones in portrait get a portrait
+// frame (720x1280), laptops and landscape get 1280x720. The browser may pick the closest size the camera supports.
+const videoConstraints = () => {
+  const phone = window.matchMedia('(pointer: coarse)').matches && Math.min(window.innerWidth, window.innerHeight) < 820;
+  const portrait = window.innerHeight > window.innerWidth;
+  if (phone) return { facingMode: 'user', width: { ideal: portrait ? 720 : 1280 }, height: { ideal: portrait ? 1280 : 720 }, frameRate: { ideal: 30 } };
+  return { width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 30 } };
+};
+
 export default function Lobby({ code, isHost, claim, onJoin, onBack }) {
   const [name, setName] = useState(localStorage.getItem('meetly-name') || '');
   const [stream, setStream] = useState(null);
@@ -13,7 +22,7 @@ export default function Lobby({ code, isHost, claim, onJoin, onBack }) {
   useEffect(() => {
     let s, dead = false;
     (async () => {
-      try { s = await navigator.mediaDevices.getUserMedia({ video: { width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 30 } }, audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } }); }
+      try { s = await navigator.mediaDevices.getUserMedia({ video: videoConstraints(), audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } }); }
       catch {
         try { s = await navigator.mediaDevices.getUserMedia({ audio: true }); setCam(false); setNote('Camera not available'); }
         catch { s = new MediaStream(); setCam(false); setMic(false); setNote('No camera or microphone access. You can still join and chat.'); }
