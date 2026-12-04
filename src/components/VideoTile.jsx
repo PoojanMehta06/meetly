@@ -42,7 +42,7 @@ export default function VideoTile({ stream, name, muted, isHost, mic = true, cam
       if (sharing) { onAspect && onAspect(sa); return; }
       const r = Math.max(sa, ta) / Math.min(sa, ta);
       if (onAspect) onAspect(sa);
-      setFit(r < 1.3 && (sa >= 1) === (ta >= 1) ? 'cover' : 'contain');
+      setFit('contain');
     };
     calc();
     v.addEventListener('loadedmetadata', calc); v.addEventListener('resize', calc);

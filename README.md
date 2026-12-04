@@ -127,3 +127,4 @@ Demo faces are illustrated avatars, not real people.
 - If a link goes disconnected or failed, an ICE restart is tried, and the person is only dropped after about 10 seconds of failure.
 - There is no TURN relay (it needs an account). Very strict networks or long distances can still fail or lag. A free Metered or Cloudflare TURN key would fix most of those.
 - Lobby preview and camera now ask phones for an exact portrait 9:16 frame (falling back to ideal, then whatever the camera offers, always shown whole). The avatar and buttons no longer overlap in the camera-off preview.
+- Camera video is never cropped or zoomed: the app asks the camera only for a width hint (natural mode), and every tile, the lobby preview and the pinned view show the whole frame (object-fit: contain).

@@ -1,35 +1,16 @@
-// No forced aspect ratio or crop: ask for a size hint that matches the device. Phones in portrait get a portrait
-// frame (720x1280), laptops and landscape get 1280x720. The browser may pick the closest size the camera supports.
-export const videoConstraints = (strict = false) => {
+// Natural camera mode: no forced aspect ratio or crop. Only a width hint is sent.
+export const videoConstraints = () => {
+  // Natural camera mode: only a width hint, no height or aspect ratio, so the browser never crops or zooms the sensor feed.
   const phone = window.matchMedia('(pointer: coarse)').matches && Math.min(window.innerWidth, window.innerHeight) < 820;
-  const portrait = window.innerHeight > window.innerWidth;
-  if (phone) return portrait
-    ? { facingMode: 'user', width: { ideal: 720 }, height: { ideal: 1280 }, aspectRatio: strict ? { exact: 9 / 16 } : { ideal: 9 / 16 }, frameRate: { ideal: 30 } }
-    : { facingMode: 'user', width: { ideal: 1280 }, height: { ideal: 720 }, aspectRatio: { ideal: 16 / 9 }, frameRate: { ideal: 30 } };
-  return { width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 30 } };
+  return phone ? { facingMode: 'user', width: { ideal: 1280 }, frameRate: { ideal: 30 } } : { width: { ideal: 1280 }, frameRate: { ideal: 30 } };
 };
-
-// A phone held upright must give a portrait frame. If the browser still returned a landscape one, ask again for portrait.
-export async function fixPortrait(track) {
-  try {
-    const s = track.getSettings();
-    if (s.width && s.height && window.innerHeight > window.innerWidth && s.width > s.height && window.matchMedia('(pointer: coarse)').matches) {
-      try { await track.applyConstraints({ width: { ideal: 720 }, height: { ideal: 1280 }, aspectRatio: { exact: 9 / 16 } }); }
-      catch { await track.applyConstraints({ width: { ideal: 720 }, height: { ideal: 1280 }, aspectRatio: { ideal: 9 / 16 } }); }
-    }
-  } catch {}
-}
 
 // Get one fresh track from the device. Used to turn the camera or mic back on after it was released.
 export async function getTrack(kind) {
-  let s;
-  if (kind === 'audio') s = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
-  else {
-    try { s = await navigator.mediaDevices.getUserMedia({ video: videoConstraints(true) }); }
-    catch { s = await navigator.mediaDevices.getUserMedia({ video: videoConstraints() }); }
-  }
+  const s = await navigator.mediaDevices.getUserMedia(kind === 'audio'
+    ? { audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } }
+    : { video: videoConstraints() });
   const t = s.getTracks()[0];
-  if (kind !== 'audio') await fixPortrait(t);
   return t;
 }
 

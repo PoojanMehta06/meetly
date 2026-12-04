@@ -1,4 +1,4 @@
-import { getTrack, videoConstraints, fixPortrait } from '../media.js';
+import { getTrack, videoConstraints } from '../media.js';
 import { useEffect, useRef, useState } from 'react';
 import Brand from './Brand.jsx';
 import { MicIcon, MicOffIcon, VideoIcon, VideoOffIcon } from './Icons.jsx';
@@ -17,14 +17,13 @@ export default function Lobby({ code, isHost, claim, onJoin, onBack }) {
     let s, dead = false;
     (async () => {
       const aud = { echoCancellation: true, noiseSuppression: true, autoGainControl: true };
-      try { s = await navigator.mediaDevices.getUserMedia({ video: videoConstraints(true), audio: aud }); }
+      try { s = await navigator.mediaDevices.getUserMedia({ video: videoConstraints(), audio: aud }); }
       catch { try { s = await navigator.mediaDevices.getUserMedia({ video: videoConstraints(), audio: aud }); } catch { s = null; } }
       if (!s) {
         try { s = await navigator.mediaDevices.getUserMedia({ audio: true }); setCam(false); setNote('Camera not available'); }
         catch { s = new MediaStream(); setCam(false); setMic(false); setNote('No camera or microphone access. You can still join and chat.'); }
       }
       if (dead) return s.getTracks().forEach((t) => t.stop());
-      await Promise.all(s.getVideoTracks().map((t) => fixPortrait(t)));
       sref.current = s; setStream(s);
     })();
     // Leaving the lobby without joining (back, or the page closes) releases the camera and mic.
