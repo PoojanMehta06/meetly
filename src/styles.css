@@ -359,7 +359,7 @@ body{touch-action:manipulation}
 .side.sheet{position:relative;left:auto;right:auto;bottom:auto;top:auto;width:min(480px,100%);height:min(640px,82vh);height:min(640px,82dvh);animation:sheetpop .3s cubic-bezier(.2,.9,.3,1.12) both;box-shadow:0 24px 80px rgba(0,0,0,.45)}
 .side.sheet.wide{width:min(1000px,100%);height:min(720px,86vh);height:min(720px,86dvh)}
 .sheetwrap.out .side.sheet{animation:sheetpopout .17s ease both}
-.side.sheet .boardwrap{position:static;flex:1;min-height:0;padding:0 12px 12px;animation:none}
+.side.sheet .boardwrap{position:static;flex:1;min-height:0;padding:14px 12px 12px;animation:none}
 @keyframes sheetfade{from{opacity:0}to{opacity:1}}
 @keyframes sheetfadeout{from{opacity:1}to{opacity:0}}
 @keyframes sheetpop{from{opacity:0;transform:translate3d(0,14px,0) scale(.94)}to{opacity:1;transform:none}}
