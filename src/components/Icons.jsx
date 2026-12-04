@@ -1,0 +1,18 @@
+const P = ({ children, size = 22, ...r }) => (
+  <svg width={size} height={size} viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" {...r}>{children}</svg>
+);
+export const MicIcon = (p) => <P {...p}><path d="M12 14a3 3 0 0 0 3-3V5a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.9V21h2v-3.1A7 7 0 0 0 19 11z"/></P>;
+export const MicOffIcon = (p) => <P {...p}><path d="M19 11h-2a5 5 0 0 1-.6 2.4l1.5 1.5A7 7 0 0 0 19 11zM15 11V5a3 3 0 0 0-5.9-.8L15 10.1zM4.3 3 3 4.3l6 6V11a3 3 0 0 0 4.2 2.7l1.5 1.5a5 5 0 0 1-2 .8 5 5 0 0 1-5.7-5H5a7 7 0 0 0 6 6.9V21h2v-3.1a7 7 0 0 0 2.6-1l4.1 4.1 1.3-1.3z"/></P>;
+export const VideoIcon = (p) => <P {...p}><path d="M17 10.5V7a1 1 0 0 0-1-1H4a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-3.5l4 4v-11z"/></P>;
+export const VideoOffIcon = (p) => <P {...p}><path d="M21 6.5l-4 4V7a1 1 0 0 0-1-1H9.8l11.2 11.2zM3.3 2 2 3.3 4.7 6H4a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h12a1 1 0 0 0 .8-.2L20.7 22l1.3-1.3z"/></P>;
+export const PresentIcon = (p) => <P {...p}><path d="M21 3H3a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h5v2h8v-2h5a2 2 0 0 0 2-2V5a2 2 0 0 0-2-2zm0 14H3V5h18zm-9-9-4 4h3v3h2v-3h3z"/></P>;
+export const ChatIcon = (p) => <P {...p}><path d="M20 2H4a2 2 0 0 0-2 2v18l4-4h14a2 2 0 0 0 2-2V4a2 2 0 0 0-2-2z"/></P>;
+export const PeopleIcon = (p) => <P {...p}><path d="M16 11a3 3 0 1 0-3-3 3 3 0 0 0 3 3zm-8 0a3 3 0 1 0-3-3 3 3 0 0 0 3 3zm0 2c-2.3 0-7 1.2-7 3.5V19h14v-2.5C15 14.2 10.3 13 8 13zm8 0c-.3 0-.6 0-1 .1 1.2.8 2 1.9 2 3.4V19h6v-2.5c0-2.3-4.7-3.5-7-3.5z"/></P>;
+export const EndIcon = (p) => <P {...p}><path d="M12 9c-3.3 0-6.4 1-8.9 2.8-.4.4-.6.9-.6 1.4 0 .4.2.8.5 1.1l1.9 1.9c.4.4 1 .5 1.5.2l2.3-1.2c.4-.2.7-.6.7-1.1v-1.9c1.1-.4 2.2-.5 3.3-.5s2.2.1 3.3.5v1.9c0 .5.3.9.7 1.1l2.3 1.2c.5.3 1.1.2 1.5-.2l1.9-1.9c.3-.3.5-.7.5-1.1 0-.5-.2-1-.6-1.4C18.400 10 15.300 9 12 9z"/></P>;
+export const Logo = ({ size = 32 }) => (
+  <svg width={size} height={size} viewBox="0 0 48 48" aria-hidden="true">
+    <rect width="48" height="48" rx="12" fill="#1a73e8" />
+    <rect x="9" y="14" width="19" height="20" rx="4" fill="#fff" />
+    <path d="M31 21l9-5.5v17L31 27z" fill="#fff" />
+  </svg>
+);
