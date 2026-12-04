@@ -170,3 +170,8 @@ input:focus,select:focus{border-color:var(--primary);box-shadow:0 0 0 1px var(--
 .pipmode>.tile.pip{position:absolute;right:10px;bottom:10px;width:30%;max-width:130px;aspect-ratio:3/4;height:auto;z-index:3;border-radius:14px;box-shadow:0 6px 18px rgba(0,0,0,.45)}
 .pipmode>.tile.pip .label{display:none}
 .pipmode{position:relative}
+
+.grid.fit.flow{display:flex;flex-wrap:wrap;justify-content:center;align-content:center;gap:8px}
+.grid.fit.flow>.tile{flex:none}
+.pipmode.flow{align-items:center}
+.pipmode>.tile.pip{height:auto!important;width:30%!important}

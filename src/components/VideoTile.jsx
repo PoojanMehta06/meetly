@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { MicOffIcon, HandIcon } from './Icons.jsx';
 import { hue } from './People.jsx';
 
-export default function VideoTile({ stream, name, muted, isHost, mic = true, cam = true, sharing = false, hand = false, style, cls = '' }) {
+export default function VideoTile({ stream, name, muted, isHost, mic = true, cam = true, sharing = false, hand = false, style, cls = '', onAspect, mirror = false }) {
   const ref = useRef();
   const box = useRef();
   const [fit, setFit] = useState('contain');
@@ -35,11 +35,13 @@ export default function VideoTile({ stream, name, muted, isHost, mic = true, cam
   // A portrait phone frame in a landscape tile (or the reverse) is shown whole instead. Re-checked on rotation / resize.
   useEffect(() => {
     const v = ref.current, b = box.current;
-    if (!v || !b || sharing) return;
+    if (!v || !b) return;
     const calc = () => {
       if (!v.videoWidth || !b.clientWidth) return;
       const sa = v.videoWidth / v.videoHeight, ta = b.clientWidth / b.clientHeight;
+      if (sharing) { onAspect && onAspect(sa); return; }
       const r = Math.max(sa, ta) / Math.min(sa, ta);
+      if (onAspect) onAspect(sa);
       setFit(r < 1.3 && (sa >= 1) === (ta >= 1) ? 'cover' : 'contain');
     };
     calc();
@@ -49,7 +51,7 @@ export default function VideoTile({ stream, name, muted, isHost, mic = true, cam
   }, [stream, sharing]);
   return (
     <div ref={box} className={'tile pop-in' + (sharing ? ' sharing' : '') + (hand ? ' hand' : '') + (speaking ? ' speaking' : '') + (cls ? ' ' + cls : '')} style={style}>
-      <video ref={ref} autoPlay playsInline muted={muted} style={{ opacity: cam ? 1 : 0, objectFit: sharing ? 'contain' : fit }} />
+      <video ref={ref} autoPlay playsInline muted={muted} style={{ opacity: cam ? 1 : 0, objectFit: sharing ? 'contain' : fit, transform: mirror && !sharing ? 'scaleX(-1)' : undefined }} />
       {!cam && <div className="avatar" style={{ background: hue(name) }}>{(name || '?')[0].toUpperCase()}</div>}
       {hand && <div className="handflag"><HandIcon size={18} /></div>}
       <div className="label">

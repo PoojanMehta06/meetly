@@ -350,6 +350,26 @@ export default function useMeeting({ name, code, isHost: isHostProp, claim, stre
     st['b' + kind] = false;
   };
   S.current.toggleDev = toggleDevice;
+  // Phone rotated: get a fresh camera frame in the new orientation (the tiles then follow the new real size).
+  useEffect(() => {
+    const phone = window.matchMedia('(pointer: coarse)').matches && Math.min(window.screen.width, window.screen.height) < 820;
+    if (!phone) return;
+    let t; const last = { p: window.innerHeight > window.innerWidth };
+    const on = () => {
+      clearTimeout(t);
+      t = setTimeout(async () => {
+        const p = window.innerHeight > window.innerWidth; if (p === last.p) return; last.p = p;
+        const st = S.current; if (!st.cam || st.screen) return;
+        try {
+          const nt = await getTrack('video');
+          stream.getVideoTracks().forEach((o) => { o.stop(); stream.removeTrack(o); });
+          stream.addTrack(nt); swapTrack('video', nt); setLocalView(stream); setTimeout(applyQuality, 500);
+        } catch {}
+      }, 500);
+    };
+    window.addEventListener('resize', on); window.addEventListener('orientationchange', on);
+    return () => { clearTimeout(t); window.removeEventListener('resize', on); window.removeEventListener('orientationchange', on); };
+  }, [stream]);
   const toggleMic = () => toggleDevice('audio');
   const toggleCam = () => toggleDevice('video');
   const sendMessage = (text) => {

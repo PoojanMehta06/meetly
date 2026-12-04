@@ -3,17 +3,29 @@
 export const videoConstraints = () => {
   const phone = window.matchMedia('(pointer: coarse)').matches && Math.min(window.innerWidth, window.innerHeight) < 820;
   const portrait = window.innerHeight > window.innerWidth;
-  if (phone) return { facingMode: 'user', width: { ideal: portrait ? 720 : 1280 }, height: { ideal: portrait ? 1280 : 720 }, frameRate: { ideal: 30 } };
+  if (phone) return portrait
+    ? { facingMode: 'user', width: { ideal: 720 }, height: { ideal: 1280 }, aspectRatio: { ideal: 9 / 16 }, frameRate: { ideal: 30 } }
+    : { facingMode: 'user', width: { ideal: 1280 }, height: { ideal: 720 }, aspectRatio: { ideal: 16 / 9 }, frameRate: { ideal: 30 } };
   return { width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 30 } };
 };
 
+// A phone held upright must give a portrait frame. If the browser still returned a landscape one, ask again for portrait.
+export async function fixPortrait(track) {
+  try {
+    const s = track.getSettings();
+    if (s.width && s.height && window.innerHeight > window.innerWidth && s.width > s.height && window.matchMedia('(pointer: coarse)').matches)
+      await track.applyConstraints({ width: { ideal: 720 }, height: { ideal: 1280 }, aspectRatio: { ideal: 9 / 16 } });
+  } catch {}
+}
 
 // Get one fresh track from the device. Used to turn the camera or mic back on after it was released.
 export async function getTrack(kind) {
   const s = await navigator.mediaDevices.getUserMedia(kind === 'audio'
     ? { audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } }
     : { video: videoConstraints() });
-  return s.getTracks()[0];
+  const t = s.getTracks()[0];
+  if (kind !== 'audio') await fixPortrait(t);
+  return t;
 }
 
 // Placeholder track (no device, no camera/mic light) so every call always has a video and audio line to swap real tracks into.

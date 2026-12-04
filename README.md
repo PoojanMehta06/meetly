@@ -67,3 +67,8 @@ MIT, see [LICENSE](LICENSE).
 - Meet-style grid: equal tiles (16:9 on wide screens, 4:3 on phones) sized so everyone fits on one screen; 2-person phone call shows the other person full with a small self view; phones page after 6 tiles (swipe or dots), desktop after 12. Active speaker gets a highlighted border.
 - Names are sent on join (call metadata and hello) and refreshed every 4s; people who leave (button, tab close, network drop) are removed through a leave message, closed-connection detection and a 20s heartbeat timeout.
 - Camera and mic are truly released when off (track.stop()) and re-acquired when on, in the lobby and in the call; leaving stops everything including screen share. Captions stop listening while muted.
+
+## Ship 5
+- Tiles follow each stream's real shape (from videoWidth/videoHeight, updated on rotation): portrait phone feeds get portrait tiles, laptop feeds get landscape tiles, packed to fit one screen with no black bars. Lobby preview does the same.
+- Phones in portrait ask for a portrait camera frame (720x1280, aspectRatio 9:16) and re-ask if the browser still returns landscape; the camera is re-acquired when the phone rotates.
+- Your own view is mirrored (not what others see, not screen share).

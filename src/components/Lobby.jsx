@@ -1,4 +1,4 @@
-import { getTrack, videoConstraints } from '../media.js';
+import { getTrack, videoConstraints, fixPortrait } from '../media.js';
 import { useEffect, useRef, useState } from 'react';
 import Brand from './Brand.jsx';
 import { MicIcon, MicOffIcon, VideoIcon, VideoOffIcon } from './Icons.jsx';
@@ -22,6 +22,7 @@ export default function Lobby({ code, isHost, claim, onJoin, onBack }) {
         catch { s = new MediaStream(); setCam(false); setMic(false); setNote('No camera or microphone access. You can still join and chat.'); }
       }
       if (dead) return s.getTracks().forEach((t) => t.stop());
+      s.getVideoTracks().forEach((t) => fixPortrait(t));
       sref.current = s; setStream(s);
     })();
     // Leaving the lobby without joining (back, or the page closes) releases the camera and mic.
@@ -30,6 +31,7 @@ export default function Lobby({ code, isHost, claim, onJoin, onBack }) {
   useEffect(() => { if (vref.current) vref.current.srcObject = stream; }, [stream]);
 
   const [busy, setBusy] = useState(false);
+  const [asp, setAsp] = useState(0);
   // Turning off really stops the track so the browser's camera/mic light goes out; turning on gets a fresh one.
   const toggle = async (kind) => {
     if (!stream || busy) return;
@@ -56,8 +58,8 @@ export default function Lobby({ code, isHost, claim, onJoin, onBack }) {
     <div className="page fade-in">
       <header className="topbar"><Brand /></header>
       <main className="lobby">
-        <div className="preview slide-up">
-          <video ref={vref} autoPlay playsInline muted style={{ opacity: cam ? 1 : 0 }} />
+        <div className="preview slide-up" style={asp ? { aspectRatio: String(Math.min(2, Math.max(0.5, asp))), width: `min(92vw, 640px, ${(55 * Math.min(2, Math.max(0.5, asp))).toFixed(1)}vh)`, maxHeight: 'none', margin: '0 auto' } : undefined}>
+          <video ref={vref} autoPlay playsInline muted onLoadedMetadata={(e) => setAsp(e.target.videoWidth / e.target.videoHeight)} onResize={(e) => setAsp(e.target.videoWidth / e.target.videoHeight)} style={{ opacity: cam ? 1 : 0 }} />
           {!cam && <div className="avatar big">{(name || '?')[0].toUpperCase()}</div>}
           <div className="preview-bar">
             <button className={'round ' + (mic ? '' : 'off')} onClick={() => toggle('mic')} title="Microphone">{mic ? <MicIcon /> : <MicOffIcon />}</button>

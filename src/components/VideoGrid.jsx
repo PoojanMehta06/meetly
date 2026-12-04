@@ -2,16 +2,24 @@ import { useEffect, useRef, useState } from 'react';
 import VideoTile from './VideoTile.jsx';
 
 const GAP = 8;
-// Meet-style: every tile on a page has the same size and shape (16:9 on wide screens, 4:3 on phones),
-// with the number of columns chosen so the tiles come out as large as possible and all fit on screen.
-function fit(n, W, H, a) {
-  let best = { cols: 1, w: 0, h: 0 };
-  for (let c = 1; c <= n; c++) {
-    const r = Math.ceil(n / c);
-    const w = Math.min((W - (c - 1) * GAP) / c, ((H - (r - 1) * GAP) / r) * a);
-    if (w > best.w) best = { cols: c, w: Math.floor(w), h: Math.floor(w / a) };
-  }
-  return best;
+// Each tile follows its own video's real shape (portrait phone feed = portrait tile, laptop = landscape).
+// Tiles are packed into centred rows; the row height is the largest one at which everything fits on screen.
+function pack(asp, W, H) {
+  const rowsFor = (h) => {
+    const rows = []; let cur = [], w = 0;
+    asp.forEach((a, i) => {
+      const tw = h * a;
+      if (cur.length && w + GAP + tw > W) { rows.push(cur); cur = []; w = 0; }
+      cur.push(i); w += (cur.length > 1 ? GAP : 0) + tw;
+    });
+    if (cur.length) rows.push(cur);
+    return rows;
+  };
+  const ok = (h) => { const r = rowsFor(h); return r.length * h + (r.length - 1) * GAP <= H && r.every((row) => row.reduce((s, i) => s + h * asp[i], 0) + (row.length - 1) * GAP <= W + 0.5); };
+  let lo = 20, hi = H;
+  for (let k = 0; k < 24; k++) { const m = (lo + hi) / 2; ok(m) ? (lo = m) : (hi = m); }
+  const h = Math.floor(lo);
+  return asp.map((a) => ({ w: Math.floor(h * a), h }));
 }
 
 export default function VideoGrid({ name, isHost, local, mic, cam, sharing, hand, remotes, hostId, hands, canSee }) {
@@ -22,6 +30,8 @@ export default function VideoGrid({ name, isHost, local, mic, cam, sharing, hand
   const [sz, setSz] = useState({ W: 800, H: 600 });
   const [page, setPage] = useState(0);
   const touch = useRef(null);
+  const [aspects, setAspects] = useState({});
+  const setAsp = (k, v) => setAspects((o) => (Math.abs((o[k] || 0) - v) < 0.01 ? o : { ...o, [k]: v }));
   useEffect(() => {
     const b = box.current; if (!b) return;
     const f = () => setSz({ W: b.clientWidth, H: b.clientHeight });
@@ -29,8 +39,8 @@ export default function VideoGrid({ name, isHost, local, mic, cam, sharing, hand
   }, [anyShare]);
 
   const tiles = [
-    { id: 'me', el: (k, cls) => <VideoTile key={k} cls={cls} stream={local} name={name + ' (You)'} muted isHost={isHost} mic={mic} cam={sharing ? true : cam} sharing={sharing} hand={hand} /> },
-    ...vis.map(([id, r]) => ({ id, el: (k, cls) => <VideoTile key={k} cls={cls} stream={r.stream} name={r.name || 'Guest'} isHost={id === hostId} mic={r.mic !== false} cam={r.sharing ? true : r.cam !== false} sharing={!!r.sharing} hand={!!hands[id]} /> })),
+    { id: 'me', el: (k, cls, st) => <VideoTile key={k} cls={cls} style={st} onAspect={(v) => setAsp(k, v)} mirror stream={local} name={name + ' (You)'} muted isHost={isHost} mic={mic} cam={sharing ? true : cam} sharing={sharing} hand={hand} /> },
+    ...vis.map(([id, r]) => ({ id, el: (k, cls, st) => <VideoTile key={k} cls={cls} style={st} onAspect={(v) => setAsp(k, v)} stream={r.stream} name={r.name || 'Guest'} isHost={id === hostId} mic={r.mic !== false} cam={r.sharing ? true : r.cam !== false} sharing={!!r.sharing} hand={!!hands[id]} /> })),
   ];
 
   if (anyShare && n > 1) {
@@ -53,19 +63,19 @@ export default function VideoGrid({ name, isHost, local, mic, cam, sharing, hand
   const slice = tiles.slice(pg * per, pg * per + per);
   const H = Math.max(sz.H - (pages > 1 ? 22 : 0), 100);
   const pip = phone && n === 2 && pages === 1;
-  let gridStyle, tileStyle;
-  if (pip || (phone && n === 1)) { gridStyle = { gridTemplateColumns: '1fr', gridTemplateRows: '1fr' }; }
-  else {
-    const f = fit(slice.length, sz.W, H, phone ? 4 / 3 : 16 / 9);
-    gridStyle = { gridTemplateColumns: `repeat(${f.cols}, ${f.w}px)`, gridAutoRows: f.h + 'px', justifyContent: 'center', alignContent: 'center' };
-  }
+  const dflt = phone ? 3 / 4 : 16 / 9;
+  const asp = slice.map((t) => Math.min(2, Math.max(0.5, aspects[t.id] || dflt)));
+  const sizes = pip ? pack([asp[1] ?? dflt], sz.W, H) : pack(asp, sz.W, H);
+  const sty = (i) => ({ width: sizes[i].w, height: sizes[i].h, flex: 'none' });
   const go = (d) => setPage((p) => Math.max(0, Math.min(pages - 1, p + d)));
   return (
     <div className="gridwrap" ref={box}
       onTouchStart={(e) => { touch.current = e.touches[0].clientX; }}
       onTouchEnd={(e) => { if (touch.current == null) return; const dx = e.changedTouches[0].clientX - touch.current; touch.current = null; if (Math.abs(dx) > 50) go(dx < 0 ? 1 : -1); }}>
-      <div className={'grid fit' + (pip ? ' pipmode' : '')} style={gridStyle}>
-        {pip ? [tiles[1], tiles[0]].map((t, i) => t.el(t.id, i === 1 ? 'pip' : '')) : slice.map((t) => t.el(t.id))}
+      <div className={'grid fit flow' + (pip ? ' pipmode' : '')}>
+        {pip
+          ? [tiles[1].el(tiles[1].id, '', sty(0)), tiles[0].el(tiles[0].id, 'pip', { aspectRatio: String(Math.min(2, Math.max(0.5, aspects[tiles[0].id] || dflt))) })]
+          : slice.map((t, i) => t.el(t.id, '', sty(i)))}
       </div>
       {pages > 1 && (
         <div className="dots">
