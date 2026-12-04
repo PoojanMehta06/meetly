@@ -109,3 +109,14 @@ Not verified on a real iPhone: how iOS runs the installed app (camera and mic pe
 - Build (needs JDK 21 and the Android SDK 34): `npm i && cd android && ./gradlew assembleDebug`. The APK lands in `android/app/build/outputs/apk/debug/`.
 - It is **debug-signed** (Android's auto-generated debug key, never stored in the repo). Install by enabling "install unknown apps" for your file manager or browser.
 - Not tested on a real Android phone. **Screen sharing does not work inside the WebView** (Android WebView has no getDisplayMedia). A native MediaProjection plugin plus a foreground service could add it: roughly 2 to 4 days of work and a Play-Store-style permission flow, so it is not built.
+
+## More screenshots
+| Host controls | Mobile polls | Mobile call |
+|---|---|---|
+| ![Host controls](docs/host-controls.png) | ![Mobile polls](docs/mobile-polls.png) | ![Mobile call](docs/mobile-call.png) |
+
+| Whiteboard | Scheduling | iPhone install steps |
+|---|---|---|
+| ![Whiteboard](docs/whiteboard.png) | ![Schedule](docs/schedule.png) | ![iOS steps](docs/ios-sheet.png) |
+
+Demo faces are illustrated avatars, not real people.
