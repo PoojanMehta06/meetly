@@ -373,3 +373,8 @@ body{touch-action:manipulation}
 .piptile video{width:100%;height:100%;object-fit:cover;display:block}
 .pipavatar{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:34px;color:#e8e4da;background:#1d2a28}
 .piplabel{position:absolute;left:6px;bottom:4px;font-size:11px;color:#fff;text-shadow:0 1px 2px #000;max-width:90%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+/* Lobby permission step */
+.permcard{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;padding:26px;text-align:center}
+.permcard h3{margin:0;font-size:20px;font-weight:600}
+.permcard p{margin:0 0 6px;max-width:420px;font-size:14px;line-height:1.45}
+.permcard .btn{min-width:220px}

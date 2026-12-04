@@ -13,18 +13,31 @@ export default function Lobby({ code, isHost, claim, onJoin, onBack }) {
   const joined = useRef(false);
   const sref = useRef(null);
 
-  useEffect(() => {
-    let s, dead = false;
-    (async () => {
-      const aud = { echoCancellation: true, noiseSuppression: true, autoGainControl: true };
-      try { s = await navigator.mediaDevices.getUserMedia({ video: videoConstraints(), audio: aud }); }
-      catch { try { s = await navigator.mediaDevices.getUserMedia({ video: videoConstraints(), audio: aud }); } catch { s = null; } }
-      if (!s) {
-        try { s = await navigator.mediaDevices.getUserMedia({ audio: true }); setCam(false); setNote('Camera not available'); }
-        catch { s = new MediaStream(); setCam(false); setMic(false); setNote('No camera or microphone access. You can still join and chat.'); }
+  // Friendly permission step: nothing is requested at launch. If the browser already grants camera+mic,
+  // the preview starts straight away; otherwise the person taps "Allow camera and mic" (a real gesture) first.
+  const [stage, setStage] = useState('ask'); // ask | ready | denied
+  const acquire = async () => {
+    const aud = { echoCancellation: true, noiseSuppression: true, autoGainControl: true };
+    let s = null;
+    try { s = await navigator.mediaDevices.getUserMedia({ video: videoConstraints(), audio: aud }); } catch {}
+    if (!s) {
+      try { s = await navigator.mediaDevices.getUserMedia({ audio: true }); setCam(false); setNote('Camera not available'); }
+      catch {
+        try { s = await navigator.mediaDevices.getUserMedia({ video: videoConstraints() }); setMic(false); setNote('Microphone not available'); }
+        catch { s = null; }
       }
-      if (dead) return s.getTracks().forEach((t) => t.stop());
-      sref.current = s; setStream(s);
+    }
+    if (!s) { setStage('denied'); return; }
+    sref.current = s; setStream(s); setStage('ready');
+  };
+  useEffect(() => {
+    let dead = false;
+    (async () => {
+      try {
+        const q = (n) => navigator.permissions.query({ name: n }).then((r) => r.state).catch(() => 'prompt');
+        const [c, m] = await Promise.all([q('camera'), q('microphone')]);
+        if (!dead && c === 'granted' && m === 'granted') acquire();
+      } catch {}
     })();
     // Leaving the lobby without joining (back, or the page closes) releases the camera and mic.
     return () => { dead = true; if (!joined.current && sref.current) sref.current.getTracks().forEach((t) => t.stop()); };
@@ -48,6 +61,10 @@ export default function Lobby({ code, isHost, claim, onJoin, onBack }) {
       setBusy(false);
     }
   };
+  const skip = () => {
+    sref.current = new MediaStream(); setStream(sref.current); setMic(false); setCam(false); setStage('ready');
+    setNote('Joining without camera or microphone. You can watch and chat.');
+  };
   const go = (e) => {
     e.preventDefault();
     if (!name.trim() || !stream) return;
@@ -60,12 +77,28 @@ export default function Lobby({ code, isHost, claim, onJoin, onBack }) {
       <header className="topbar"><Brand /></header>
       <main className="lobby">
         <div className="preview slide-up" style={asp ? { aspectRatio: String(Math.min(2, Math.max(0.5, asp))), width: `min(92vw, 640px, ${(55 * Math.min(2, Math.max(0.5, asp))).toFixed(1)}vh)`, maxHeight: 'none', margin: '0 auto' } : undefined}>
-          <video ref={vref} autoPlay playsInline muted onLoadedMetadata={(e) => setAsp(e.target.videoWidth / e.target.videoHeight)} onResize={(e) => setAsp(e.target.videoWidth / e.target.videoHeight)} style={{ opacity: cam ? 1 : 0 }} />
-          {!cam && <div className="avatar big">{(name || '?')[0].toUpperCase()}</div>}
-          <div className="preview-bar">
+          {stage !== 'ready' && (
+            <div className="permcard">
+              {stage === 'ask' && (<>
+                <h3>Allow your camera and microphone</h3>
+                <p className="muted">Meetly needs them so people can see and hear you. Your audio and video go only to the people in this call - nothing is recorded or stored.</p>
+                <button type="button" className="btn primary" onClick={acquire}>Allow camera and mic</button>
+                <button type="button" className="btn ghost" onClick={skip}>Continue without them</button>
+              </>)}
+              {stage === 'denied' && (<>
+                <h3>Camera and mic are blocked</h3>
+                <p className="muted">Tap the lock or settings icon in the address bar, allow Camera and Microphone for this site, then try again.</p>
+                <button type="button" className="btn primary" onClick={acquire}>Try again</button>
+                <button type="button" className="btn ghost" onClick={skip}>Continue without them</button>
+              </>)}
+            </div>
+          )}
+          <video ref={vref} autoPlay playsInline muted onLoadedMetadata={(e) => setAsp(e.target.videoWidth / e.target.videoHeight)} onResize={(e) => setAsp(e.target.videoWidth / e.target.videoHeight)} style={{ opacity: cam && stage === 'ready' ? 1 : 0 }} />
+          {stage === 'ready' && !cam && <div className="avatar big">{(name || '?')[0].toUpperCase()}</div>}
+          {stage === 'ready' && <div className="preview-bar">
             <button className={'round ' + (mic ? '' : 'off')} onClick={() => toggle('mic')} title="Microphone">{mic ? <MicIcon /> : <MicOffIcon />}</button>
             <button className={'round ' + (cam ? '' : 'off')} onClick={() => toggle('cam')} title="Camera">{cam ? <VideoIcon /> : <VideoOffIcon />}</button>
-          </div>
+          </div>}
         </div>
         <form className="joinbox slide-up delay" onSubmit={go}>
           <h2>{isHost ? 'Ready to start?' : claim ? 'Welcome back, host' : 'Ready to join?'}</h2>
