@@ -6,7 +6,6 @@ export default function Chat({ messages, onSend, onFile }) {
   const [text, setText] = useState('');
   const [err, setErr] = useState('');
   const [reply, setReply] = useState(null);
-  const [emo, setEmo] = useState(false);
   const end = useRef();
   const pick = useRef();
   useEffect(() => { end.current && end.current.scrollIntoView({ behavior: 'smooth' }); }, [messages]);
@@ -14,7 +13,7 @@ export default function Chat({ messages, onSend, onFile }) {
     e.preventDefault();
     if (!text.trim()) return;
     onSend(text.trim(), reply || undefined);
-    setText(''); setReply(null); setEmo(false);
+    setText(''); setReply(null);
   };
   const choose = async (e) => {
     const f = e.target.files[0];
@@ -39,12 +38,10 @@ export default function Chat({ messages, onSend, onFile }) {
       </div>
       {err && <div className="note" style={{ padding: '0 12px' }}>{err}</div>}
       <p className="muted" style={{ padding: '0 12px' }}>Only open files from people you trust. Max 10 MB.</p>
-      {reply && <div className="replying"><span><b>{reply.from}</b> {reply.text.slice(0, 60)}</span><button type="button" aria-label="Cancel reply" onClick={() => setReply(null)}>x</button></div>}
-      {emo && <div className="emotray">{['😀','😂','😊','😍','👍','👏','🙏','🎉','❤️','🔥','😮','😢','🤔','✅'].map((e) => <button type="button" key={e} onClick={() => setText((t) => t + e)}>{e}</button>)}</div>}
+      {reply && <div className="replying"><span><b>{reply.from}</b> {Array.from(reply.text).slice(0, 60).join('')}</span><button type="button" aria-label="Cancel reply" onClick={() => setReply(null)}>x</button></div>}
       <form onSubmit={submit}>
         <input type="file" ref={pick} accept="*/*" onChange={choose} hidden />
         <button type="button" className="btn small attach" title="Share a file" onClick={() => pick.current.click()}>Attach</button>
-        <button type="button" className="btn small emobtn" aria-label="Emoji" onClick={() => setEmo((v) => !v)}>:)</button>
         <input placeholder="Send a message" value={text} onChange={(e) => setText(e.target.value)} />
         <button type="submit" className="btn primary">Send</button>
       </form>

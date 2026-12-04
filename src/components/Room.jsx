@@ -24,11 +24,13 @@ export default function Room({ name, code, isHost: isHostProp, claim, stream, on
   const isHost = m.isHost;
   const [panel, setPanel] = useState('chat');
   const [open, setOpen] = useState(false);
+  const [closing, setClosing] = useState(false);
+  const closePanel = () => { if (closing) return; setClosing(true); setTimeout(() => { setOpen(false); setClosing(false); }, 170); };
   const [copied, setCopied] = useState(false);
   const [confirmEnd, setConfirmEnd] = useState(false);
   // Android app back button: close the open panel or dialog first, otherwise ask before leaving.
   const backRef = useRef(null);
-  backRef.current = () => { if (confirmEnd) { setConfirmEnd(false); return true; } if (open) { setOpen(false); return true; } setConfirmEnd(true); return true; };
+  backRef.current = () => { if (confirmEnd) { setConfirmEnd(false); return true; } if (open) { closePanel(); return true; } setConfirmEnd(true); return true; };
   useEffect(() => { window.meetlyBack = () => backRef.current(); return () => { delete window.meetlyBack; }; }, []);
 
   // Keep the call usable in the background: lock-screen / notification controls and auto Picture-in-Picture where the browser has them.
@@ -48,7 +50,8 @@ export default function Room({ name, code, isHost: isHostProp, claim, stream, on
     try { await navigator.clipboard.writeText(inviteLink(code)); } catch { window.prompt && window.prompt('Copy this link', inviteLink(code)); }
     setCopied(true); setTimeout(() => setCopied(false), 1800);
   };
-  const choosePanel = (p) => { if (open && panel === p) setOpen(false); else { setPanel(p); setOpen(true); } };
+  const choosePanel = (p) => { if (open && panel === p) closePanel(); else { setPanel(p); setOpen(true); setClosing(false); } };
+  useEffect(() => { if (!open) return undefined; const k = (e) => { if (e.key === 'Escape') closePanel(); }; window.addEventListener('keydown', k); return () => window.removeEventListener('keydown', k); }, [open, closing]);
   const end = () => { m.endForAll(); setTimeout(onExit, 300); };
   const leaveHost = () => { if (m.leaveAsHost()) setTimeout(onExit, 600); else end(); };
   const people = 1 + Object.keys(m.remotes).length;
@@ -124,16 +127,18 @@ export default function Room({ name, code, isHost: isHostProp, claim, stream, on
       <div className="stage">
         <Rail panel={open ? panel : ''} onPanel={choosePanel} pollBadge={openPolls} handsCount={handsCount} chatBadge={unread} roomsBadge={m.myRoom > 0 && !(open && panel === 'rooms') ? 1 : 0} />
         <VideoGrid name={name} isHost={isHost} local={m.localView} mic={m.mic} cam={m.cam} sharing={m.sharing} hand={m.hand} remotes={m.remotes} hostId={m.hostId} hands={m.hands} canSee={m.canSee} netQ={m.netQ} />
-        {open && panel === 'board' && <Whiteboard strokes={m.wb} canDraw={m.canDraw()} isHost={isHost} canMod={m.canMod} allow={m.wbAllow} onStroke={m.wbStroke} onClear={m.wbClear} onAllow={m.wbSetAllow} />}
-        {open && panel !== 'board' && (
-          <aside className="side slide-in-right">
+        {open && (
+          <div className={'sheetwrap' + (closing ? ' out' : '')} onMouseDown={(e) => { if (e.target === e.currentTarget) closePanel(); }}>
+          <aside className={'side sheet' + (panel === 'board' ? ' wide' : '')} role="dialog" aria-modal="true" aria-label={TITLES[panel]}>
             <div className="sidehead">{TITLES[panel]}{panel === 'people' ? ` (${people})` : ''}
-              <button className="linkbtn" onClick={() => setOpen(false)}>Close</button></div>
+              <button className="linkbtn" onClick={closePanel}>Close</button></div>
+            {panel === 'board' && <Whiteboard strokes={m.wb} canDraw={m.canDraw()} isHost={isHost} canMod={m.canMod} allow={m.wbAllow} onStroke={m.wbStroke} onClear={m.wbClear} onAllow={m.wbSetAllow} />}
             {panel === 'chat' && <Chat messages={m.messages} onSend={m.sendMessage} onFile={m.sendFile} />}
             {panel === 'people' && <People onAttend={m.downloadAttendance} myId={m.myId} canMod={m.canMod} cohosts={m.cohosts} onCohost={m.setCohost} mode={m.mode} onMode={m.setMode} waiting={m.waiting} onAdmit={m.admit} name={name} isHost={isHost} remotes={m.remotes} hostId={m.hostId} mic={m.mic} cam={m.cam} actions={m.actions} hands={m.hands} onLower={m.lowerHand} reqs={m.reqs} onAsk={m.askUser} />}
             {panel === 'polls' && <Polls polls={m.polls} isHost={isHost} myId={m.myId} onCreate={m.createPoll} onVote={m.votePoll} onClose={m.closePoll} />}
             {panel === 'rooms' && <Rooms isHost={isHost} rooms={m.rooms} myRoom={m.myRoom} people={people} hostId={m.hostId} remotes={m.remotes} onSplit={m.splitRooms} onAssign={m.setRoomsMap} onMove={m.moveToRoom} onVisit={m.visitRoom} onClose={m.closeRooms} />}
           </aside>
+          </div>
         )}
       </div>
       <div className="floaters">{m.floats.map((f) => <span key={f.id} className="floater" style={{ left: f.x + '%' }}>{f.e}<small>{f.who}</small></span>)}</div>

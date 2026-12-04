@@ -204,7 +204,7 @@ export default function useMeeting({ name, code, isHost: isHostProp, claim, stre
             setMessages((m) => [...m, { from: patchName(c.peer, d.from), file: { name: String(d.name).slice(0, 120), size: d.size, url, img: /^image\/(png|jpe?g|gif|webp)$/.test(d.type || '') } }]);
           }
         }
-        else if (d.t === 'chat') setMessages((m) => [...m, { from: d.name, text: String(d.text).slice(0, 2000), reply: d.reply && { from: String(d.reply.from).slice(0, 40), text: String(d.reply.text).slice(0, 80) } }]);
+        else if (d.t === 'chat') setMessages((m) => [...m, { from: d.name, text: Array.from(String(d.text)).slice(0, 2000).join(''), reply: d.reply && { from: Array.from(String(d.reply.from)).slice(0, 40).join(''), text: Array.from(String(d.reply.text)).slice(0, 80).join('') } }]);
         else if (d.t === 'host') { if (c.peer === st.hostPeer && d.id) { st.hostPeer = d.id; bump(); } }
         else if (d.t === 'handover') {
           if (c.peer === st.hostPeer && !st.isHost) {
