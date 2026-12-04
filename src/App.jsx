@@ -53,6 +53,8 @@ export default function App() {
     setStep({ stage: 'home' });
   };
 
+  // Android app back button on the lobby goes home. (The room registers its own handler.)
+  useEffect(() => { if (step.stage === 'lobby') { window.meetlyBack = () => { toHome(); return true; }; return () => { delete window.meetlyBack; }; } }, [step.stage]);
   if (resuming) return <div className="page" />;
   if (step.stage === 'room' && session)
     return <Room key={session.code} name={session.name} code={session.code} isHost={session.isHost} claim={session.claim} stream={session.stream} onExit={toHome} />;

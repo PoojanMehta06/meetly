@@ -11,6 +11,7 @@ import Dock, { Rail } from './Controls.jsx';
 import Brand from './Brand.jsx';
 import ThemeToggle from './ThemeToggle.jsx';
 import { inviteLink } from '../utils.js';
+import { isApp, isAndroidBrowser } from '../native.js';
 import { ChatIcon, PeopleIcon, HandIcon, PollIcon, MicIcon } from './Icons.jsx';
 
 const PHONE = typeof window !== 'undefined' && window.matchMedia('(pointer: coarse)').matches && Math.min(window.screen.width, window.screen.height) < 820;
@@ -25,6 +26,23 @@ export default function Room({ name, code, isHost: isHostProp, claim, stream, on
   const [open, setOpen] = useState(false);
   const [copied, setCopied] = useState(false);
   const [confirmEnd, setConfirmEnd] = useState(false);
+  // Android app back button: close the open panel or dialog first, otherwise ask before leaving.
+  const backRef = useRef(null);
+  backRef.current = () => { if (confirmEnd) { setConfirmEnd(false); return true; } if (open) { setOpen(false); return true; } setConfirmEnd(true); return true; };
+  useEffect(() => { window.meetlyBack = () => backRef.current(); return () => { delete window.meetlyBack; }; }, []);
+
+  // Keep the call usable in the background: lock-screen / notification controls and auto Picture-in-Picture where the browser has them.
+  const ctl = useRef({}); ctl.current = { mic: m.toggleMic, cam: m.toggleCam, leave: () => setConfirmEnd(true) };
+  useEffect(() => {
+    const ms = navigator.mediaSession; if (!ms) return undefined;
+    const set = (a, f) => { try { ms.setActionHandler(a, f); } catch {} };
+    try { ms.metadata = new window.MediaMetadata({ title: 'Meetly call', artist: code, album: 'Meetly' }); ms.playbackState = 'playing'; } catch {}
+    set('togglemicrophone', () => ctl.current.mic());
+    set('togglecamera', () => ctl.current.cam());
+    set('hangup', () => ctl.current.leave());
+    set('enterpictureinpicture', () => { const v = [...document.querySelectorAll('video')].find((x) => x.srcObject && x.readyState > 1 && !x.paused); if (v && v.requestPictureInPicture) v.requestPictureInPicture().catch(() => {}); });
+    return () => { ['togglemicrophone', 'togglecamera', 'hangup', 'enterpictureinpicture'].forEach((x) => set(x, null)); try { ms.metadata = null; ms.playbackState = 'none'; } catch {} };
+  }, [code]);
 
   const copy = async () => {
     try { await navigator.clipboard.writeText(inviteLink(code)); } catch { window.prompt && window.prompt('Copy this link', inviteLink(code)); }
@@ -38,7 +56,7 @@ export default function Room({ name, code, isHost: isHostProp, claim, stream, on
   const handsCount = Object.keys(m.hands).length;
 
   // ---- in-app pops (snackbars) and unread badges ----
-  const canShare = typeof navigator !== 'undefined' && !!(navigator.mediaDevices && navigator.mediaDevices.getDisplayMedia);
+  const canShare = isApp() || (typeof navigator !== 'undefined' && !!(navigator.mediaDevices && navigator.mediaDevices.getDisplayMedia));
   const [toasts, setToasts] = useState([]);
   const [unread, setUnread] = useState(0);
   const seen = useRef({ msgs: 0, ids: {}, polls: new Set(), hands: new Set(), ask: null, init: false });

@@ -3,6 +3,7 @@ import { startEffect } from '../effects.js';
 import { getTrack, blank } from '../media.js';
 import Peer from 'peerjs';
 import { peerIdFor } from '../utils.js';
+import { isApp, startNativeShare } from '../native.js';
 
 const MAX_PEOPLE = 12;
 const MAX_FILE = 10 * 1024 * 1024; // 10 MB
@@ -142,7 +143,12 @@ export default function useMeeting({ name, code, isHost: isHostProp, claim, stre
       delete st.conns[id]; delete st.calls[id]; delete st.seen[id]; st.ccReq.delete(id); st.sync();
       delete st.hands[id]; bump();
       setRemotes((r) => { const n = { ...r }; delete n[id]; return n; });
-      if (id === st.hostPeer && !st.isHost && !st.left) finish('The host left, so the meeting ended.');
+      if (id === st.hostPeer && !st.isHost && !st.left) {
+        // Just back from the background (or still in it): the link may have been dropped while we slept. Try to rejoin first.
+        if ((document.visibilityState !== 'visible' || Date.now() - (st.lastBack || 0) < 30000) && (st.rejoinTries = (st.rejoinTries || 0) + 1) <= 8) {
+          setTimeout(() => { if (!st.left && !st.conns[id] && st.peer && st.peer.open) { try { callPeer(id); } catch {} } }, 1500);
+        } else finish('The host left, so the meeting ended.');
+      }
     };
     const setupConn = (c) => {
       st.conns[c.peer] = c;
@@ -339,7 +345,10 @@ export default function useMeeting({ name, code, isHost: isHostProp, claim, stre
       if (want() && !st.recog) startRecog();
       broadcast({ t: 'hb', name, mic: st.mic, cam: st.cam });
       const now = Date.now();
-      if (!st.isWaiting) Object.keys(st.conns).forEach((id) => { if (st.seen[id] && now - st.seen[id] > 20000) dropPeer(id); });
+      // A big gap between ticks means this page was suspended: everyone looks silent only because we were asleep.
+      const slept = st.lastTick && now - st.lastTick > 10000; st.lastTick = now;
+      if (slept) st.grace();
+      else if (!st.isWaiting && document.visibilityState === 'visible') Object.keys(st.conns).forEach((id) => { if (st.seen[id] && now - st.seen[id] > 45000) dropPeer(id); });
     }, 4000);
     // Network watch: every 2s read RTT and packet loss per link; step video quality down fast, back up slowly. Audio is untouched.
     st.ql = {}; st.good = {}; st.bad = {}; st.ice = {};
@@ -369,8 +378,23 @@ export default function useMeeting({ name, code, isHost: isHostProp, claim, stre
     }, 2000);
     const bye = () => { try { broadcast({ t: 'bye' }); } catch {} };
     st.bye = bye;
-    window.addEventListener('pagehide', bye); window.addEventListener('beforeunload', bye);
-    st.unbye = () => { window.removeEventListener('pagehide', bye); window.removeEventListener('beforeunload', bye); };
+    // 'bye' is only sent on an explicit leave (effect cleanup). It is never sent on pagehide/hidden: phones fire those
+    // when the app is just backgrounded, which used to remove the person from the call.
+    // Coming back from the background: forgive the silence, reconnect signalling, restart weak links, resume media.
+    st.grace = () => { const n = Date.now(); Object.keys(st.seen).forEach((k) => { st.seen[k] = n; }); st.failT = {}; st.lastTick = n; };
+    st.resume = () => {
+      if (st.left) return;
+      st.lastBack = Date.now();
+      st.grace();
+      try { if (st.peer && st.peer.disconnected && !st.peer.destroyed) st.peer.reconnect(); } catch {}
+      Object.values(st.calls).forEach((call) => { try { const pc = call.peerConnection; if (pc && (pc.iceConnectionState === 'disconnected' || pc.iceConnectionState === 'failed')) pc.restartIce && pc.restartIce(); } catch {} });
+      document.querySelectorAll('video,audio').forEach((v) => { if (v.srcObject && v.paused) v.play().catch(() => {}); });
+      if (!st.isHost && st.hostPeer && !st.conns[st.hostPeer] && st.peer && st.peer.open) { try { callPeer(st.hostPeer); } catch {} }
+    };
+    const onVis = () => { if (document.visibilityState === 'visible') st.resume(); };
+    const onBack = () => st.resume();
+    document.addEventListener('visibilitychange', onVis); window.addEventListener('pageshow', onBack); window.addEventListener('online', onBack); window.addEventListener('focus', onBack);
+    st.unbye = () => { document.removeEventListener('visibilitychange', onVis); window.removeEventListener('pageshow', onBack); window.removeEventListener('online', onBack); window.removeEventListener('focus', onBack); };
     // Join desk: after a host handover the new host also registers the public code id, so the code keeps working.
     st.deskTries = 0;
     const startDesk = () => {
@@ -385,6 +409,7 @@ export default function useMeeting({ name, code, isHost: isHostProp, claim, stre
           setTimeout(() => c.close(), 700);
         });
       });
+      desk.on('disconnected', () => { if (!st.left && st.desk === desk) { try { desk.reconnect(); } catch {} } });
       desk.on('error', (e) => {
         if (e.type === 'unavailable-id' && st.deskTries++ < 15 && st.desk === desk && st.isHost) {
           st.desk = null; try { desk.destroy(); } catch {} setTimeout(startDesk, 800);
@@ -394,7 +419,10 @@ export default function useMeeting({ name, code, isHost: isHostProp, claim, stre
     const boot = (mode) => {
       const peer = mode === 'member' ? new Peer() : new Peer(hostId);
       st.peer = peer;
+      const retrySignal = () => { if (st.left || st.peer !== peer || peer.destroyed) return; if (peer.disconnected) { try { peer.reconnect(); } catch {} setTimeout(retrySignal, 3000); } };
+      peer.on('disconnected', () => { if (st.opened) setTimeout(retrySignal, 800); });
       peer.on('open', () => {
+        st.opened = true;
         setMyId(peer.id); setStatus('live');
         if (mode === 'member') callPeer(hostId);
         else {
@@ -438,7 +466,7 @@ export default function useMeeting({ name, code, isHost: isHostProp, claim, stre
           boot('member');
         } else if (e.type === 'unavailable-id') finish('This meeting code is already in use. Start a new meeting.');
         else if (e.type === 'peer-unavailable' && String(e.message).includes(hostId)) finish('This meeting has not started or has already ended. Check the code or ask the host.');
-        else if (e.type === 'network' || e.type === 'server-error' || e.type === 'socket-error') finish('Could not reach the meeting server. Check your internet and try again.');
+        else if (e.type === 'network' || e.type === 'server-error' || e.type === 'socket-error') { if (st.opened) setTimeout(retrySignal, 2000); else finish('Could not reach the meeting server. Check your internet and try again.'); }
       });
     };
     boot(st.isHost ? 'host' : claim ? 'claim' : 'member');
@@ -549,6 +577,7 @@ export default function useMeeting({ name, code, isHost: isHostProp, claim, stre
     if (!st.screen) return;
     const tr = st.screen; st.screen = null;
     tr.onended = null; tr.stop();
+    if (st.nativeStop) { st.nativeStop(); st.nativeStop = null; }
     swapVideo(st.effTrack || stream.getVideoTracks()[0] || blank('video'));
     setLocalView(st.effTrack ? new MediaStream([st.effTrack]) : stream); setSharing(false);
     bcast({ t: 'share', on: false });
@@ -556,10 +585,15 @@ export default function useMeeting({ name, code, isHost: isHostProp, claim, stre
   const startShare = async () => {
     const st = S.current;
     if (st.screen) return stopShare();
-    if (!navigator.mediaDevices.getDisplayMedia) { alert('Screen sharing is not supported in this browser.'); return; }
+    const nativeShare = isApp();
+    if (!nativeShare && !navigator.mediaDevices.getDisplayMedia) { alert('Screen sharing is not supported in this browser.'); return; }
     try {
-      const d = await navigator.mediaDevices.getDisplayMedia({ video: { frameRate: { ideal: 15, max: 30 }, width: { max: 1920 }, height: { max: 1080 } }, audio: false });
-      const tr = d.getVideoTracks()[0];
+      let tr;
+      if (nativeShare) { const n = await startNativeShare(() => stopShare()); tr = n.track; st.nativeStop = n.stop; }
+      else {
+        const d = await navigator.mediaDevices.getDisplayMedia({ video: { frameRate: { ideal: 15, max: 30 }, width: { max: 1920 }, height: { max: 1080 } }, audio: false });
+        tr = d.getVideoTracks()[0];
+      }
       try { tr.contentHint = 'detail'; } catch {}
       st.screen = tr;
       
