@@ -128,3 +128,6 @@ Demo faces are illustrated avatars, not real people.
 - There is no TURN relay (it needs an account). Very strict networks or long distances can still fail or lag. A free Metered or Cloudflare TURN key would fix most of those.
 - Lobby preview and camera now ask phones for an exact portrait 9:16 frame (falling back to ideal, then whatever the camera offers, always shown whole). The avatar and buttons no longer overlap in the camera-off preview.
 - Camera video is never cropped or zoomed: the app asks the camera only for a width hint (natural mode), and every tile, the lobby preview and the pinned view show the whole frame (object-fit: contain).
+
+### Reload safety
+Pull-to-refresh and overscroll bounce are disabled. During a call the browser asks before closing or reloading, and standalone mode blocks F5/Ctrl+R. If the page reloads anyway, the app rejoins the same room with the same name and mic/camera state. This uses only this tab's sessionStorage; nothing is sent to a server.
