@@ -28,7 +28,7 @@ A Google Meet style video meeting app built with React, Vite and WebRTC (PeerJS)
 Mobile (390x844):
 
 ![Mobile call](docs/mobile-1.png)
-![Mobile polls](docs/mobile-2.png)
+![Polls panel](docs/mobile-2.png)
 
 ## Setup
 1. Install Node.js 18+.
@@ -72,3 +72,10 @@ MIT, see [LICENSE](LICENSE).
 - Tiles follow each stream's real shape (from videoWidth/videoHeight, updated on rotation): portrait phone feeds get portrait tiles, laptop feeds get landscape tiles, packed to fit one screen with no black bars. Lobby preview does the same.
 - Phones in portrait ask for a portrait camera frame (720x1280, aspectRatio 9:16) and re-ask if the browser still returns landscape; the camera is re-acquired when the phone rotates.
 - Your own view is mirrored (not what others see, not screen share).
+
+## Ship 6
+- Pops (snackbars) for new chat messages (even with the chat panel open), hand raises, new polls, host asks, and people joining or leaving.
+- Unread badges on People (raised hands), Chat, Polls and Rooms, never clipped (buttons no longer clip their children), 9+ for large counts.
+- Speaker and hand rings are drawn inside the tile so they are continuous.
+- Material 3 tuning: tonal FAB-style call controls with an extended end button, snackbars.
+- README screenshots now use illustrated demo avatars (drawn by a script, no real people) fed in as the camera.

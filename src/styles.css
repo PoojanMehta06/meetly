@@ -13,7 +13,7 @@ html,body,#root{height:100%}
 html,body{overflow-x:hidden}
 body{margin:0;font-family:var(--font);background:var(--surface);color:var(--on-surface);font-size:14px;line-height:20px;
  background-image:radial-gradient(700px 420px at 90% -5%,rgba(0,80,75,.35),transparent 70%),radial-gradient(600px 380px at -5% 105%,rgba(60,70,90,.25),transparent 70%);background-attachment:fixed}
-button{font-family:inherit;cursor:pointer;border:0;position:relative;overflow:hidden;-webkit-tap-highlight-color:transparent;transition:background-color .2s,box-shadow .2s,transform .15s,opacity .2s}
+button{font-family:inherit;cursor:pointer;border:0;position:relative;overflow:visible;-webkit-tap-highlight-color:transparent;transition:background-color .2s,box-shadow .2s,transform .15s,opacity .2s}
 /* state layer + ripple */
 button::after{content:'';position:absolute;inset:0;border-radius:inherit;pointer-events:none;background:radial-gradient(circle,currentColor 10%,transparent 11%) center/1% no-repeat;opacity:0;transition:opacity .5s,background-size .5s}
 button:hover:not(:disabled)::after{background-size:3000%;opacity:.08;transition:opacity .15s}
@@ -175,3 +175,32 @@ input:focus,select:focus{border-color:var(--primary);box-shadow:0 0 0 1px var(--
 .grid.fit.flow>.tile{flex:none}
 .pipmode.flow{align-items:center}
 .pipmode>.tile.pip{height:auto!important;width:30%!important}
+/* Ring drawn inside the tile (above the video) so no parent overflow can clip it */
+.tile.speaking,.tile.hand,.tile.sharing{box-shadow:none}
+.tile.speaking::after,.tile.hand::after,.tile.sharing::after{content:'';position:absolute;inset:0;border-radius:inherit;box-shadow:inset 0 0 0 3px var(--primary);pointer-events:none;z-index:4}
+.tile.hand:not(.speaking)::after{box-shadow:inset 0 0 0 3px var(--tert)}
+
+/* Badges: never clipped. Buttons no longer clip children; the badge has its own ring and room. */
+.rail{overflow:visible;padding-top:8px}
+.railbtn{overflow:visible}
+.dot{top:0;right:8px;min-width:20px;height:20px;padding:0 5px;font-size:11px;font-weight:700;line-height:20px;border-radius:10px;box-shadow:0 0 0 2px var(--surface);z-index:5;box-sizing:border-box;white-space:nowrap}
+.rail .railbtn::after{border-radius:inherit}
+@media (max-width:760px){.rail{padding-top:10px;overflow:visible}.dot{top:-6px;right:-4px}.railbtn{overflow:visible}}
+/* Snackbars (M3) */
+.snacks{position:fixed;left:50%;transform:translateX(-50%);bottom:104px;display:flex;flex-direction:column;gap:8px;align-items:center;z-index:60;pointer-events:none;width:min(92vw,420px)}
+.snack{display:flex;gap:10px;align-items:center;background:#dde4e2;color:#1a201f;padding:12px 18px;border-radius:14px;font-size:14px;font-weight:500;box-shadow:var(--e3);max-width:100%}
+.snack span:last-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.snackic{display:flex;line-height:1}
+/* M3 feel: tonal FAB-style call controls, extended end button, Google-Sans-like type */
+:root{--font:'Google Sans','Product Sans',Roboto,'Segoe UI',system-ui,sans-serif}
+.dock{gap:10px;padding:10px 14px;border-radius:36px}
+.round{width:56px;height:56px;border-radius:20px;background:var(--sc-highest);transition:border-radius .25s,background-color .2s}
+.round:hover{border-radius:28px}
+.round.off{background:#5b1f1c;color:#ffb4ab}
+.round.active{background:var(--primary-c);color:var(--on-primary-c);border-radius:28px}
+.round.end{width:76px;border-radius:28px;background:var(--danger);color:#fff}
+.btn.primary{box-shadow:var(--e1)}
+.side{border-radius:28px}
+@media (max-width:760px){.round{width:48px;height:48px;border-radius:18px}.round.end{width:62px}.dock{gap:6px;padding:8px 10px}}
+.tile .label span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tile .label{flex-wrap:nowrap}

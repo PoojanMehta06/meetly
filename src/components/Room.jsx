@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import useMeeting from '../hooks/useMeeting.js';
 import VideoGrid from './VideoGrid.jsx';
 import Chat from './Chat.jsx';
@@ -8,6 +8,7 @@ import Rooms from './Rooms.jsx';
 import Dock, { Rail } from './Controls.jsx';
 import Brand from './Brand.jsx';
 import { inviteLink } from '../utils.js';
+import { ChatIcon, PeopleIcon, HandIcon, PollIcon, MicIcon } from './Icons.jsx';
 
 const TITLES = { chat: 'Chat', people: 'People', polls: 'Polls', rooms: 'Breakout rooms' };
 const LANGS = [['en-IN', 'English (India)'], ['hi-IN', 'Hindi'], ['gu-IN', 'Gujarati'], ['en-US', 'English (US)']];
@@ -31,6 +32,44 @@ export default function Room({ name, code, isHost: isHostProp, claim, stream, on
   const openPolls = m.polls.filter((p) => p.open && p.votes[m.myId || 'me'] === undefined).length;
   const handsCount = Object.keys(m.hands).length;
 
+  // ---- in-app pops (snackbars) and unread badges ----
+  const [toasts, setToasts] = useState([]);
+  const [unread, setUnread] = useState(0);
+  const seen = useRef({ msgs: 0, ids: {}, polls: new Set(), hands: new Set(), ask: null, init: false });
+  const pop = (text, icon) => {
+    const id = Math.random().toString(36).slice(2);
+    setToasts((t) => [...t.slice(-2), { id, text, icon }]);
+    setTimeout(() => setToasts((t) => t.filter((x) => x.id !== id)), 4500);
+  };
+  const chatOpen = open && panel === 'chat';
+  useEffect(() => {
+    const s = seen.current;
+    const fresh = m.messages.slice(s.msgs); s.msgs = m.messages.length;
+    const others = fresh.filter((x) => x.from !== 'You');
+    others.forEach((x) => pop(`${x.from}: ${x.text || (x.file ? 'sent a file' : '')}`.slice(0, 90), 'chat'));
+    if (others.length && !chatOpen) setUnread((u) => u + others.length);
+  }, [m.messages.length]);
+  useEffect(() => { if (chatOpen) setUnread(0); }, [chatOpen, m.messages.length]);
+  useEffect(() => {
+    const s = seen.current, now = {};
+    Object.entries(m.remotes).forEach(([id, r]) => { if (r.name) now[id] = r.name; });
+    Object.entries(now).forEach(([id, nm]) => { if (!s.ids[id]) pop(`${nm} joined`, 'join'); });
+    Object.entries(s.ids).forEach(([id, nm]) => { if (!now[id]) pop(`${nm} left`, 'leave'); });
+    s.ids = now;
+  }, [m.remotes]);
+  useEffect(() => {
+    const s = seen.current;
+    Object.keys(m.hands).forEach((id) => {
+      if (!s.hands.has(id)) { s.hands.add(id); if (id !== 'me') pop(`${(m.remotes[id] && m.remotes[id].name) || 'Someone'} raised a hand`, 'hand'); }
+    });
+    [...s.hands].forEach((id) => { if (!(id in m.hands)) s.hands.delete(id); });
+  }, [Object.keys(m.hands).join(',')]);
+  useEffect(() => {
+    const s = seen.current;
+    m.polls.forEach((p) => { if (!s.polls.has(p.id)) { s.polls.add(p.id); if (!isHost) pop('New poll: ' + p.q, 'poll'); } });
+  }, [m.polls.length]);
+  useEffect(() => { if (m.ask) pop(`The host asks you to ${m.ask.kind === 'mic' ? 'unmute' : 'turn on your camera'}`, 'ask'); }, [m.ask && m.ask.kind]);
+
   if (m.status === 'ended')
     return (
       <div className="page center fade-in">
@@ -47,7 +86,7 @@ export default function Room({ name, code, isHost: isHostProp, claim, stream, on
         {m.sharing && <span className="presenting-banner">You are presenting <button className="btn small danger" onClick={m.stopShare}>Stop</button></span>}
         {m.status === 'connecting' && <span className="muted">Connecting...</span>}</div>
       <div className="stage">
-        <Rail panel={open ? panel : ''} onPanel={choosePanel} pollBadge={openPolls} handsCount={handsCount} />
+        <Rail panel={open ? panel : ''} onPanel={choosePanel} pollBadge={openPolls} handsCount={handsCount} chatBadge={unread} roomsBadge={m.myRoom > 0 && !(open && panel === 'rooms') ? 1 : 0} />
         <VideoGrid name={name} isHost={isHost} local={m.localView} mic={m.mic} cam={m.cam} sharing={m.sharing} hand={m.hand} remotes={m.remotes} hostId={m.hostId} hands={m.hands} canSee={m.canSee} />
         {open && (
           <aside className="side slide-in-right">
@@ -59,6 +98,9 @@ export default function Room({ name, code, isHost: isHostProp, claim, stream, on
             {panel === 'rooms' && <Rooms isHost={isHost} rooms={m.rooms} myRoom={m.myRoom} people={people} hostId={m.hostId} onSplit={m.splitRooms} onVisit={m.visitRoom} onClose={m.closeRooms} />}
           </aside>
         )}
+      </div>
+      <div className="snacks" aria-live="polite">
+        {toasts.map((t) => <div key={t.id} className="snack slide-up"><span className="snackic">{{ chat: <ChatIcon size={18} />, join: <PeopleIcon size={18} />, leave: <PeopleIcon size={18} />, hand: <HandIcon size={18} />, poll: <PollIcon size={18} />, ask: <MicIcon size={18} /> }[t.icon]}</span><span>{t.text}</span></div>)}
       </div>
       {m.cc && (
         <div className="captions">

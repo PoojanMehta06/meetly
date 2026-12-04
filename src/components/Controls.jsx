@@ -1,18 +1,18 @@
 import { MicIcon, MicOffIcon, VideoIcon, VideoOffIcon, PresentIcon, ChatIcon, PeopleIcon, EndIcon, HandIcon, PollIcon, RoomsIcon } from './Icons.jsx';
 
 // Left rail = class tools. Floating dock = call controls.
-export function Rail({ panel, onPanel, pollBadge, handsCount }) {
+export function Rail({ panel, onPanel, pollBadge, handsCount, chatBadge = 0, roomsBadge = 0 }) {
   const t = (id, label, Icon, badge) => (
     <button key={id} className={'railbtn' + (panel === id ? ' active' : '')} onClick={() => onPanel(id)} title={label}>
-      <Icon size={22} /><span>{label}</span>{badge > 0 && <i className="dot">{badge}</i>}
+      <Icon size={22} /><span>{label}</span>{badge > 0 && <i className="dot">{badge > 9 ? '9+' : badge}</i>}
     </button>
   );
   return (
     <nav className="rail">
       {t('people', 'People', PeopleIcon, handsCount)}
-      {t('chat', 'Chat', ChatIcon, 0)}
+      {t('chat', 'Chat', ChatIcon, chatBadge)}
       {t('polls', 'Polls', PollIcon, pollBadge)}
-      {t('rooms', 'Rooms', RoomsIcon, 0)}
+      {t('rooms', 'Rooms', RoomsIcon, roomsBadge)}
     </nav>
   );
 }
