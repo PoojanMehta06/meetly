@@ -14,9 +14,11 @@ export const PollIcon = (p) => <P {...p}><path d="M5 9h3v10H5zm5.5-5h3v15h-3zM16
 export const BoardIcon = (p) => <P {...p}><path d="M3 17.3V21h3.7l10.9-10.9-3.7-3.7zM20.7 7a1 1 0 0 0 0-1.4l-2.3-2.3a1 1 0 0 0-1.4 0l-1.8 1.8 3.7 3.7z"/></P>;
 export const RoomsIcon = (p) => <P {...p}><path d="M3 3h8v8H3zm10 0h8v8h-8zM3 13h8v8H3zm10 0h8v8h-8z"/></P>;
 export const Logo = ({ size = 32 }) => (
-  <svg width={size} height={size} viewBox="0 0 48 48" aria-hidden="true">
-    <rect width="48" height="48" rx="10" fill="#1aa59f" />
-    <circle cx="19" cy="24" r="8" fill="none" stroke="#fff" strokeWidth="3.5" />
-    <circle cx="29" cy="24" r="8" fill="none" stroke="#fff" strokeWidth="3.5" />
+  <svg width={size} height={size} viewBox="0 0 64 64" aria-hidden="true">
+    <g fill="none" stroke="var(--logo-a)" strokeWidth="4.5" strokeLinecap="round" strokeLinejoin="round">
+      <rect x="4" y="8" width="56" height="48" rx="16" />
+      <path transform="translate(0 1)" d="M21 43C21 36 26 34 32 34S43 36 43 43" />
+    </g>
+    <circle cx="32" cy="25.5" r="5.5" fill="var(--logo-b)" />
   </svg>
 );

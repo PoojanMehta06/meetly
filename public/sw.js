@@ -1,6 +1,6 @@
 // Meetly service worker: caches the app shell so the app opens fast and installs cleanly.
 // Network first for pages (always the latest build), cache fallback when offline. Calls themselves need the network.
-const CACHE = 'meetly-shell-v1';
+const CACHE = 'meetly-shell-v2';
 self.addEventListener('install', (e) => { self.skipWaiting(); e.waitUntil(caches.open(CACHE).then((c) => c.addAll(['/', '/manifest.webmanifest', '/icon-192.png', '/favicon.svg']).catch(() => {}))); });
 self.addEventListener('activate', (e) => { e.waitUntil(caches.keys().then((ks) => Promise.all(ks.filter((k) => k !== CACHE).map((k) => caches.delete(k)))).then(() => self.clients.claim())); });
 self.addEventListener('fetch', (e) => {

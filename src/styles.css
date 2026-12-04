@@ -2,6 +2,7 @@
 @font-face{font-family:'Manrope';font-style:normal;font-weight:400 800;font-display:swap;src:url(/fonts/manrope.woff2) format('woff2')}
 @font-face{font-family:'DM Serif Display';font-style:normal;font-weight:400;font-display:swap;src:url(/fonts/dm-serif-display-400.woff2) format('woff2')}
 :root{
+ --logo-a:#5EEAD4;--logo-b:#F2C98A;
  --font-display:'DM Serif Display',Georgia,serif;
  --surface:#0e1312;--sc-low:#151b1a;--sc:#1a201f;--sc-high:#242a29;--sc-highest:#2e3534;
  --on-surface:#dde4e2;--on-var:#b4bfbd;--outline:#7f8a88;--outline-var:#3a4442;
@@ -356,3 +357,4 @@ body{touch-action:manipulation}
 .art svg{width:min(520px,86%)}
 @media(max-width:760px){.art{left:0;right:0;top:auto;bottom:0;height:300px;bottom:8px}.art svg{width:min(340px,90vw);max-height:280px}.home{padding-bottom:300px;align-items:flex-start;align-content:flex-start}}
 .rib .art svg{position:static;height:auto;left:auto;top:auto}
+[data-theme=light]{--logo-a:#0F6B63;--logo-b:#E0A24A}
