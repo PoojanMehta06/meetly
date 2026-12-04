@@ -37,3 +37,8 @@ export async function startNativeShare(onEnded) {
   try { await P.start(); } catch (e) { await stop(); throw e; }
   return { track, stop };
 }
+
+// Foreground service that keeps call audio alive in the background (Android app only; no-op in browsers).
+const callPlugin = () => (isApp() && window.Capacitor.Plugins && window.Capacitor.Plugins.CallService) || null;
+export const callServiceStart = () => { try { const P = callPlugin(); P && P.start(); } catch {} };
+export const callServiceStop = () => { try { const P = callPlugin(); P && P.stop(); } catch {} };

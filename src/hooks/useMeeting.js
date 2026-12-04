@@ -3,7 +3,7 @@ import { startEffect } from '../effects.js';
 import { getTrack, blank } from '../media.js';
 import Peer from 'peerjs';
 import { peerIdFor } from '../utils.js';
-import { isApp, startNativeShare } from '../native.js';
+import { isApp, startNativeShare, callServiceStart, callServiceStop } from '../native.js';
 
 // The app's only sound: a soft two-note chime, rising for hand raise, falling for lower.
 let chimeAc = null;
@@ -58,6 +58,7 @@ export default function useMeeting({ name, code, isHost: isHostProp, claim, stre
   const patch = (id, p) => { if (p.name) (S.current.names = S.current.names || {})[id] = p.name; setRemotes((r) => ({ ...r, [id]: { ...(r[id] || {}), ...p } })); };
   const patchName = (id, n) => n || 'Guest';
   const finish = (reason) => { if (S.current.done) return; S.current.done = true; setEndReason(reason); setStatus('ended'); };
+  useEffect(() => { window.meetlyLeave = () => { try { const st = S.current; if (st.isHost) Object.values(st.conns).forEach((c) => c.open && c.send({ t: 'end' })); else finish('You left the call.'); } catch {} }; return () => { delete window.meetlyLeave; }; }, []);
 
   // Video quality: cap each outgoing video by how many people are in the mesh. Every extra person means one more upload of
   // your video, so the per-stream bitrate and resolution step down as the call grows to keep it smooth.
@@ -106,6 +107,7 @@ export default function useMeeting({ name, code, isHost: isHostProp, claim, stre
     st.out = stream;
     st.mk = (v) => new MediaStream([v || st.effTrack || stream.getVideoTracks()[0] || blank('video'), stream.getAudioTracks()[0] || blank('audio')]);
     st.done = false;
+    if (isApp()) callServiceStart();
     st.mic = stream.getAudioTracks().some((t) => t.readyState === 'live');
     st.cam = stream.getVideoTracks().some((t) => t.readyState === 'live');
 
@@ -384,7 +386,7 @@ export default function useMeeting({ name, code, isHost: isHostProp, claim, stre
     };
     boot(st.isHost ? 'host' : claim ? 'claim' : 'member');
 
-    return () => { if (!st.handover) { try { st.bye && st.bye(); } catch {} } st.unbye && st.unbye(); if (st.screen) { try { st.screen.stop(); } catch {} st.screen = null; } clearInterval(st.watch); clearInterval(st.netw); st.left = true; try { st.peer.destroy(); } catch {} if (st.desk) { try { st.desk.destroy(); } catch {} st.desk = null; } st.conns = {}; st.calls = {}; };
+    return () => { if (!st.handover) { try { st.bye && st.bye(); } catch {} } st.unbye && st.unbye(); if (st.screen) { try { st.screen.stop(); } catch {} st.screen = null; } clearInterval(st.watch); clearInterval(st.netw); st.left = true; if (isApp()) callServiceStop(); try { st.peer.destroy(); } catch {} if (st.desk) { try { st.desk.destroy(); } catch {} st.desk = null; } st.conns = {}; st.calls = {}; };
   }, [name, code, isHostProp, claim, stream]);
 
   const bcast = (msg) => Object.values(S.current.conns).forEach((c) => c.open && c.send(msg));

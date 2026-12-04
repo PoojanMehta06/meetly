@@ -17,7 +17,6 @@ A Google Meet style video meeting app built with React, Vite and WebRTC (PeerJS)
 - Host controls: mute, turn camera off, remove, end meeting for all. The host can also ask a member to unmute or turn the camera on. The member gets Accept or Decline, nothing is forced.
 - Class mode: raise hand (people with a raised hand are listed first, the host can lower hands) and polls (host launches, everyone votes, live results, host closes).
 - Screen sharing, shown as a large tile.
-- Live captions in your own language (English India, Hindi, Gujarati, English US) with interim text. Uses the browser Web Speech API and restarts itself when Chrome ends a session.
 - File sharing in chat (up to 10 MB per file) and in-call chat.
 - Mobile layout with bottom sheets for tools.
 
@@ -41,7 +40,7 @@ Build: `npm run build`. Deploy: `npx vercel deploy --prod` (`vercel.json` rewrit
 
 ## Project structure
 - `src/App.jsx` home, lobby and room stages
-- `src/hooks/useMeeting.js` PeerJS mesh, roles, host controls, screen share, captions, files
+- `src/hooks/useMeeting.js` PeerJS mesh, roles, host controls, screen share, files
 - `src/components/` Home, Lobby, Room, VideoGrid, VideoTile, Chat, People, Polls, Controls, Brand, Icons
 - `src/styles.css` all styling
 
@@ -51,7 +50,6 @@ Build: `npm run build`. Deploy: `npx vercel deploy --prod` (`vercel.json` rewrit
 - Host controls are enforced in the app only. There is no server, so a modified client could ignore them. Host handover and reclaim are app-level too: reclaim uses a token in the creator's browser localStorage, so it works from the same browser and device only. If the host closes the tab without choosing Leave, the meeting ends for everyone.
 - Video quality is limited by the mesh: each person uploads their video to every other person, so quality drops as the call grows. A server (SFU such as LiveKit) fixes this for big calls.
 - Peers find each other through the free public PeerJS cloud server.
-- Live captions need Chrome (Web Speech API). Each person's browser captions their own voice and shares the text. Chrome sends audio to Google's speech service. Automated tests use a simulated recogniser, so real speech accuracy depends on your mic and language.
 - Files are capped at 10 MB.
 - Tested with automated headless Chrome tabs and mobile emulation. Real phones and other networks have limited testing.
 - Roadmap: breakout rooms, a larger SFU based version with TURN, and meeting summaries.
@@ -66,7 +64,7 @@ MIT, see [LICENSE](LICENSE).
 ## Ship 4
 - Meet-style grid: equal tiles (16:9 on wide screens, 4:3 on phones) sized so everyone fits on one screen; 2-person phone call shows the other person full with a small self view; phones page after 6 tiles (swipe or dots), desktop after 12. Active speaker gets a highlighted border.
 - Names are sent on join (call metadata and hello) and refreshed every 4s; people who leave (button, tab close, network drop) are removed through a leave message, closed-connection detection and a 20s heartbeat timeout.
-- Camera and mic are truly released when off (track.stop()) and re-acquired when on, in the lobby and in the call; leaving stops everything including screen share. Captions stop listening while muted.
+- The camera is truly released when off (track.stop()) and re-acquired when on, in the lobby and in the call; leaving stops everything including screen share. The mic is soft-muted instead (silenced, not released) so toggling it stays silent on Android; in the lobby it is still fully released.
 
 ## Ship 5
 - Tiles follow each stream's real shape (from videoWidth/videoHeight, updated on rotation): portrait phone feeds get portrait tiles, laptop feeds get landscape tiles, packed to fit one screen with no black bars. Lobby preview does the same.
@@ -82,7 +80,6 @@ MIT, see [LICENSE](LICENSE).
 
 ## Ship 7
 - Breakout rooms: Automatic (random even split) or Manual (host picks a room per person), and the host can move people between rooms while they run.
-- Live captions now show a status line (starting, listening, hearing you, mic muted, blocked, retrying, unsupported browser, needs https) and tell others when someone's device cannot caption.
 - Screen share: the button is dimmed with a note on browsers without getDisplayMedia (phones). Viewing someone's shared screen works everywhere.
 - Phones and touch devices skip the blur effects over live video to keep calls smooth.
 
@@ -94,7 +91,12 @@ MIT, see [LICENSE](LICENSE).
 - Attendance: the host can download a CSV (name, joined, left, minutes) from the People panel. Built in the host's browser from live events; nothing is stored on a server.
 - Whiteboard (Board button): shared canvas, 6 colours, pen sizes, eraser, export PNG. The host can allow everyone to draw or keep it view-only, and host or co-hosts can clear. Strokes live only in the call (peer to peer); nothing is stored.
 - Background blur and replacement (desktop only, top-bar menu): MediaPipe selfie segmentation runs on your device. The model and runtime are hosted on this site (public/mp), so no frame leaves your computer. It is switched off on phones to protect battery and smoothness. Turning the camera off resets it.
-- Translated captions: pick "Translate" in the captions bar. It uses Chrome's built-in on-device Translator API only (recent desktop Chrome). Text never leaves your device and no third-party service is used. Other browsers keep the original captions.
+
+## Ship 9
+- Mini call window (PiP): switching tabs during a call opens a small floating window with live video of the person speaking and mic, camera and leave controls. A Dock PiP button in the bar opens it manually for when the browser blocks the automatic switch. Browsers without document PiP keep working as before.
+- Friendly permission step in the lobby: nothing asks for mic or camera until you choose to. Allow asks with one tap, deny explains how to re-enable in the browser, and "Continue without" joins anyway.
+- Sounds: a soft chime when a hand goes up or down. No other UI sounds.
+- Transparent bare-figure icons (favicon, PWA, Apple touch). Android adaptive icons keep a background layer by design (the system masks them).
 
 ## Install as an app (PWA)
 Meetly is an installable web app (manifest, icons, service worker, safe-area aware, standalone display).
@@ -108,7 +110,10 @@ Not verified on a real iPhone: how iOS runs the installed app (camera and mic pe
 `android/` is a Capacitor wrapper that opens the live site (https://meetlyweb.vercel.app) in a WebView with camera and mic permission, so the app always runs the latest version.
 - Build (needs JDK 21 and the Android SDK 34): `npm i && cd android && ./gradlew assembleDebug`. The APK lands in `android/app/build/outputs/apk/debug/`.
 - It is **debug-signed** (Android's auto-generated debug key, never stored in the repo). Install by enabling "install unknown apps" for your file manager or browser.
-- Not tested on a real Android phone. **Screen sharing does not work inside the WebView** (Android WebView has no getDisplayMedia). A native MediaProjection plugin plus a foreground service could add it: roughly 2 to 4 days of work and a Play-Store-style permission flow, so it is not built.
+- Screen sharing works through a native MediaProjection plugin with a foreground service (the WebView alone has no getDisplayMedia).
+- During a call, a microphone-type foreground service with a partial wake lock keeps the call alive in the background, with an ongoing notification and a Leave action. The app asks once to be exempted from battery optimisation. Backgrounding during a call shows a native picture-in-picture view.
+- Runtime permission prompts for microphone and camera, and denied-state help.
+- Not tested on a real Android phone yet.
 
 ## More screenshots
 | Host controls | Mobile polls | Mobile call |
@@ -133,4 +138,4 @@ Demo faces are illustrated avatars, not real people.
 Pull-to-refresh and overscroll bounce are disabled. During a call the browser asks before closing or reloading, and standalone mode blocks F5/Ctrl+R. If the page reloads anyway, the app rejoins the same room with the same name and mic/camera state. This uses only this tab's sessionStorage; nothing is sent to a server.
 
 ### Home
-The home screen shows a feature showcase (hand raise queue, polls, breakout rooms, whiteboard, captions and translation, waiting room, schedule, attendance, blur, install, no sign-up).
+The home screen shows a feature showcase (hand raise queue, polls, breakout rooms, whiteboard, waiting room, schedule, attendance, blur, install, no sign-up).
