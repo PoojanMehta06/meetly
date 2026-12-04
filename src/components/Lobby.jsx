@@ -76,7 +76,7 @@ export default function Lobby({ code, isHost, claim, onJoin, onBack }) {
     <div className="page fade-in">
       <header className="topbar"><Brand /></header>
       <main className="lobby">
-        <div className="preview slide-up" style={asp ? { aspectRatio: String(Math.min(2, Math.max(0.5, asp))), width: `min(92vw, 640px, ${(55 * Math.min(2, Math.max(0.5, asp))).toFixed(1)}vh)`, maxHeight: 'none', margin: '0 auto' } : undefined}>
+        <div className={"preview slide-up" + (stage !== 'ready' ? ' perm' : '')} style={asp && stage === 'ready' ? { aspectRatio: String(Math.min(2, Math.max(0.5, asp))), width: `min(92vw, 640px, ${(55 * Math.min(2, Math.max(0.5, asp))).toFixed(1)}vh)`, maxHeight: 'none', margin: '0 auto' } : undefined}>
           {stage !== 'ready' && (
             <div className="permcard">
               {stage === 'ask' && (<>
@@ -93,7 +93,7 @@ export default function Lobby({ code, isHost, claim, onJoin, onBack }) {
               </>)}
             </div>
           )}
-          <video ref={vref} autoPlay playsInline muted onLoadedMetadata={(e) => setAsp(e.target.videoWidth / e.target.videoHeight)} onResize={(e) => setAsp(e.target.videoWidth / e.target.videoHeight)} style={{ opacity: cam && stage === 'ready' ? 1 : 0 }} />
+          {stage === 'ready' && <video ref={vref} autoPlay playsInline muted onLoadedMetadata={(e) => setAsp(e.target.videoWidth / e.target.videoHeight)} onResize={(e) => setAsp(e.target.videoWidth / e.target.videoHeight)} style={{ opacity: cam ? 1 : 0 }} />}
           {stage === 'ready' && !cam && <div className="avatar big">{(name || '?')[0].toUpperCase()}</div>}
           {stage === 'ready' && <div className="preview-bar">
             <button className={'round ' + (mic ? '' : 'off')} onClick={() => toggle('mic')} title="Microphone">{mic ? <MicIcon /> : <MicOffIcon />}</button>
