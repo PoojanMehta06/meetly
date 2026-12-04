@@ -1,12 +1,12 @@
 import { useEffect, useState } from 'react';
-import { isApp, isAndroidBrowser, APK_URL } from '../native.js';
+import { isApp, isAndroidBrowser, isInAppBrowser, APK_URL } from '../native.js';
 
 const isStandalone = () => isApp() || window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true;
 const isIOS = () => /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 const ShareIc = () => <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M12 3v12M8 7l4-4 4 4"/><path d="M6 11H5a1 1 0 0 0-1 1v8a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-8a1 1 0 0 0-1-1h-1"/></svg>;
 const PlusIc = () => <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="3"/><path d="M12 8v8M8 12h8"/></svg>;
 
-export default function InstallBanner() {
+export default function InstallBanner({ join }) {
   const [ios] = useState(isIOS);
   const [hidden, setHidden] = useState(() => isStandalone() || !!localStorage.getItem('meetly-install-dismissed'));
   const [evt, setEvt] = useState(null);
@@ -20,16 +20,17 @@ export default function InstallBanner() {
     return () => { window.removeEventListener('beforeinstallprompt', on); window.removeEventListener('appinstalled', done); };
   }, []);
   const apk = isAndroidBrowser();
-  if (hidden || (!ios && !evt && !apk)) return null;
+  const iab = isInAppBrowser();
+  if (hidden || (!ios && !evt && !apk && !iab)) return null;
   const dismiss = () => { localStorage.setItem('meetly-install-dismissed', '1'); setHidden(true); setSheet(false); };
   const install = async () => { if (!evt) return; evt.prompt(); try { await evt.userChoice; } catch {} setEvt(null); };
   return (
     <>
       <div className="installbar slide-up" role="region" aria-label="Get the app">
         <img src="/icon-192.png" alt="" width="36" height="36" />
-        <span>Get the app</span>
+        <span>{iab ? (apk ? 'Get the app, or open in Chrome for the best call' : 'Tip: open this link in your browser for the best call') : 'Get the app'}</span>
         {ios ? <button className="btn primary small" onClick={() => setSheet(true)}>Add to Home Screen</button> : apk ? <button className="btn primary small" onClick={() => setSheet('apk')}>Get the Android app</button> : <button className="btn primary small" onClick={install}>Install</button>}
-        <button className="btn ghost small" aria-label="Dismiss" onClick={dismiss}>Not now</button>
+        <button className="btn ghost small" aria-label="Dismiss" onClick={dismiss}>{join ? 'Continue in browser' : 'Not now'}</button>
       </div>
       {sheet === 'apk' && (
         <div className="modal" role="dialog" aria-label="Install the Meetly Android app" onClick={() => setSheet(false)}>

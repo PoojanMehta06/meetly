@@ -273,7 +273,7 @@ h1,h2,.brand span{font-family:var(--font-display);font-weight:400}
 .swatch{width:28px;height:28px;border-radius:50%;border:2px solid var(--outline);cursor:pointer;padding:0}.swatch.on{outline:3px solid var(--primary);outline-offset:2px}
 .boardcv{flex:1;min-height:0;width:100%;object-fit:contain;background:#fff;border-radius:12px;border:1px solid var(--outline)}
 .boardnote{font-size:12px;opacity:.7;text-align:center}.allow{font-size:13px;display:flex;gap:4px;align-items:center}
-@media (max-width:760px){.boardwrap{left:8px;right:8px;bottom:64px}.boardbar .wbbreak{display:block}.boardbar .sp{display:none}}
+@media (max-width:760px){.boardwrap{left:8px;right:8px;bottom:64px}.boardbar .wbbreak{display:block}.boardbar .sp{display:none}.boardbar{gap:5px}.boardbar .swatch{width:24px;height:24px}.boardbar select{padding:5px 6px;font-size:12px}.boardbar .btn.small{padding:6px 10px;font-size:12px}}
 .boardcv{flex:none;height:auto;aspect-ratio:16/9;width:min(100%,calc((100vh - 230px)*16/9));align-self:center}
 
 .fxsel{padding:6px 10px;border-radius:10px;background:var(--sc-high);color:var(--on-surface);border:1px solid var(--outline);font-size:13px}

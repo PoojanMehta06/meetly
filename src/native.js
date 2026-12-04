@@ -1,6 +1,7 @@
 // Bridge to the Android app (Capacitor wrapper). All of this is a no-op in a normal browser.
 export const isApp = () => typeof window !== 'undefined' && !!window.Capacitor && typeof window.Capacitor.isNativePlatform === 'function' && window.Capacitor.isNativePlatform();
 export const isAndroidBrowser = () => !isApp() && /Android/i.test(navigator.userAgent);
+export const isInAppBrowser = () => !isApp() && /FBAN|FBAV|Instagram|WhatsApp|Snapchat|TikTok|LinkedInApp|Twitter/i.test(navigator.userAgent || '');
 export const APK_URL = 'https://github.com/PoojanMehta06/meetly/releases/latest/download/Meetly.apk';
 const plugin = () => (isApp() && window.Capacitor.Plugins && window.Capacitor.Plugins.ScreenShare) || (isApp() && window.Capacitor.registerPlugin ? window.Capacitor.registerPlugin('ScreenShare') : null);
 
