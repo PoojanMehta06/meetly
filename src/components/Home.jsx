@@ -1,9 +1,11 @@
 import { useState } from 'react';
+import Schedule from './Schedule.jsx';
 import Brand from './Brand.jsx';
 import { makeCode, parseCode } from '../utils.js';
 
 export default function Home({ onStart, initialError }) {
   const [text, setText] = useState('');
+  const [sched, setSched] = useState(false);
   const [err, setErr] = useState(initialError || '');
   const join = (e) => {
     e.preventDefault();
@@ -20,6 +22,7 @@ export default function Home({ onStart, initialError }) {
           <p>Start a meeting, share the link, and everyone joins from the browser. No sign-up. Includes hand raise, polls, screen sharing and live captions.</p>
           <div className="actions">
             <button className="btn primary big" onClick={() => onStart(makeCode(), true)}>New meeting</button>
+            <button className="btn" onClick={() => setSched(true)}>Schedule</button>
             <form onSubmit={join} className="codeform">
               <input placeholder="Enter a code or link" value={text}
                 onChange={(e) => { setText(e.target.value); setErr(''); }} />
@@ -35,6 +38,7 @@ export default function Home({ onStart, initialError }) {
           <li><b>Screen share and captions</b><span>Present and read live captions.</span></li>
         </ul>
       </main>
+      {sched && <Schedule onClose={() => setSched(false)} onStart={onStart} />}
     </div>
   );
 }

@@ -90,3 +90,4 @@ MIT, see [LICENSE](LICENSE).
 - Reactions (emoji float up for everyone), pin/spotlight (local, per viewer; others sit in a strip with their real shapes), light/dark theme toggle (remembered).
 - Chat: reply to a message (quoted), emoji tray, inline photo preview (png/jpg/gif/webp, peer to peer, 10 MB max).
 - Host controls: **waiting room** (host admits or denies each newcomer), **meeting lock** (nobody new can join), **co-hosts** (host can promote a member; co-hosts can mute, turn cameras off, remove and admit). All app-level, with no server enforcing them.
+- Scheduling: a Schedule button on the home page builds an invite link and a calendar file (.ics) in your browser, plus an Add to Google Calendar link. Nothing is stored.
