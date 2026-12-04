@@ -33,6 +33,7 @@ export default function Room({ name, code, isHost: isHostProp, claim, stream, on
   const handsCount = Object.keys(m.hands).length;
 
   // ---- in-app pops (snackbars) and unread badges ----
+  const canShare = typeof navigator !== 'undefined' && !!(navigator.mediaDevices && navigator.mediaDevices.getDisplayMedia);
   const [toasts, setToasts] = useState([]);
   const [unread, setUnread] = useState(0);
   const seen = useRef({ msgs: 0, ids: {}, polls: new Set(), hands: new Set(), ask: null, init: false });
@@ -95,7 +96,7 @@ export default function Room({ name, code, isHost: isHostProp, claim, stream, on
             {panel === 'chat' && <Chat messages={m.messages} onSend={m.sendMessage} onFile={m.sendFile} />}
             {panel === 'people' && <People name={name} isHost={isHost} remotes={m.remotes} hostId={m.hostId} mic={m.mic} cam={m.cam} actions={m.actions} hands={m.hands} onLower={m.lowerHand} reqs={m.reqs} onAsk={m.askUser} />}
             {panel === 'polls' && <Polls polls={m.polls} isHost={isHost} myId={m.myId} onCreate={m.createPoll} onVote={m.votePoll} onClose={m.closePoll} />}
-            {panel === 'rooms' && <Rooms isHost={isHost} rooms={m.rooms} myRoom={m.myRoom} people={people} hostId={m.hostId} onSplit={m.splitRooms} onVisit={m.visitRoom} onClose={m.closeRooms} />}
+            {panel === 'rooms' && <Rooms isHost={isHost} rooms={m.rooms} myRoom={m.myRoom} people={people} hostId={m.hostId} remotes={m.remotes} onSplit={m.splitRooms} onAssign={m.setRoomsMap} onMove={m.moveToRoom} onVisit={m.visitRoom} onClose={m.closeRooms} />}
           </aside>
         )}
       </div>
@@ -108,12 +109,14 @@ export default function Room({ name, code, isHost: isHostProp, claim, stream, on
             <select value={m.ccLang} onChange={(e) => m.setCcLang(e.target.value)} title="The language you speak">
               {LANGS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
             </select></div>
+          <div className={'ccstat ' + m.ccStat}>{{ unsupported: 'This browser cannot do live captions (use Chrome or Edge).', insecure: 'Captions need a secure (https) page.', muted: 'Your mic is muted, so your speech is not captioned.', starting: 'Starting captions...', listening: 'Listening (' + m.ccLang + ')', hearing: 'Hearing you', blocked: 'Captions blocked. Allow the microphone and speech service for this site, then toggle CC.', retrying: 'Speech service interrupted, retrying...' }[m.ccStat] || ''}</div>
+          {Object.keys(m.ccPeerBad).length > 0 && <div className="note">{Object.keys(m.ccPeerBad).map((id) => (m.remotes[id] && m.remotes[id].name) || 'Someone').join(', ')}: this device cannot caption speech, so their words will not appear.</div>}
           {m.ccErr && <div className="note">{m.ccErr}</div>}
           {!m.ccErr && m.caps.length === 0 && <span className="muted">Listening... speak and your words show here.</span>}
           {m.caps.map((c) => <div key={c.name} className="cap"><b>{c.name}:</b> {[...c.finals, c.interim].filter(Boolean).join(' ')}</div>)}
         </div>
       )}
-      <Dock mic={m.mic} cam={m.cam} isHost={isHost} sharing={m.sharing} onShare={m.startShare} cc={m.cc} onCC={m.toggleCC}
+      <Dock canShare={canShare} onNoShare={() => pop("Screen sharing isn't available on mobile browsers. Use a laptop to present.", 'ask')} mic={m.mic} cam={m.cam} isHost={isHost} sharing={m.sharing} onShare={m.startShare} cc={m.cc} onCC={m.toggleCC}
         hand={m.hand} onHand={m.toggleHand} onMic={m.toggleMic} onCam={m.toggleCam}
         onEnd={() => (isHost ? setConfirmEnd(true) : onExit())} />
       {m.ask && (

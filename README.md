@@ -79,3 +79,9 @@ MIT, see [LICENSE](LICENSE).
 - Speaker and hand rings are drawn inside the tile so they are continuous.
 - Material 3 tuning: tonal FAB-style call controls with an extended end button, snackbars.
 - README screenshots now use illustrated demo avatars (drawn by a script, no real people) fed in as the camera.
+
+## Ship 7
+- Breakout rooms: Automatic (random even split) or Manual (host picks a room per person), and the host can move people between rooms while they run.
+- Live captions now show a status line (starting, listening, hearing you, mic muted, blocked, retrying, unsupported browser, needs https) and tell others when someone's device cannot caption.
+- Screen share: the button is dimmed with a note on browsers without getDisplayMedia (phones). Viewing someone's shared screen works everywhere.
+- Phones and touch devices skip the blur effects over live video to keep calls smooth.

@@ -1,7 +1,12 @@
 import { useState } from 'react';
 
-export default function Rooms({ isHost, rooms, myRoom, people, hostId, onSplit, onVisit, onClose }) {
+export default function Rooms({ isHost, rooms, myRoom, people, hostId, remotes = {}, onSplit, onAssign, onMove, onVisit, onClose }) {
   const [n, setN] = useState(2);
+  const [mode, setMode] = useState('auto');
+  const [draft, setDraft] = useState({});
+  const ids = Object.keys(remotes);
+  const nm = (id) => (remotes[id] && remotes[id].name) || 'Guest';
+  const maxRoom = Math.max(n, ...Object.values(rooms).filter(Boolean), 1);
   const active = Object.keys(rooms).some((k) => k !== hostId);
   const nums = [...new Set(Object.entries(rooms).filter(([k]) => k !== hostId).map(([, v]) => v))].sort();
   if (!isHost)
@@ -14,11 +19,31 @@ export default function Rooms({ isHost, rooms, myRoom, people, hostId, onSplit, 
     <div className="rooms">
       {!active && (
         <div className="card2">
-          <div className="pq">Split into breakout rooms</div>
-          <p className="muted">Members are shuffled evenly. {people} in the meeting.</p>
-          <div className="row" style={{ justifyContent: 'flex-start' }}>
+          <div className="pq">Create breakout rooms</div>
+          <div className="row" style={{ justifyContent: 'flex-start', gap: 8 }}>
+            <button className={'btn small' + (mode === 'auto' ? ' primary' : '')} onClick={() => setMode('auto')}>Automatic</button>
+            <button className={'btn small' + (mode === 'manual' ? ' primary' : '')} onClick={() => setMode('manual')}>Manual</button>
             <select value={n} onChange={(e) => setN(+e.target.value)}>{[2, 3, 4, 5, 6].map((x) => <option key={x} value={x}>{x} rooms</option>)}</select>
-            <button className="btn primary small" disabled={people < 2} onClick={() => onSplit(n)}>Split now</button>
+          </div>
+          {mode === 'auto' && <p className="muted">Members are shuffled evenly. {people} in the meeting.</p>}
+          {mode === 'manual' && (
+            <div className="assign">
+              {ids.length === 0 && <p className="muted">Nobody else is here yet.</p>}
+              {ids.map((id) => (
+                <div className="person" key={id}>
+                  <div className="pname">{nm(id)}</div>
+                  <select value={draft[id] || 0} onChange={(e) => setDraft({ ...draft, [id]: +e.target.value })}>
+                    <option value={0}>Not placed</option>
+                    {Array.from({ length: n }, (_, i) => <option key={i} value={i + 1}>Room {i + 1}</option>)}
+                  </select>
+                </div>
+              ))}
+            </div>
+          )}
+          <div className="row" style={{ justifyContent: 'flex-start' }}>
+            {mode === 'auto'
+              ? <button className="btn primary small" disabled={people < 2} onClick={() => onSplit(n)}>Split now</button>
+              : <button className="btn primary small" disabled={!Object.values(draft).some(Boolean)} onClick={() => onAssign(draft)}>Start rooms</button>}
           </div>
         </div>
       )}
@@ -34,6 +59,16 @@ export default function Rooms({ isHost, rooms, myRoom, people, hostId, onSplit, 
               </div>
             );
           })}
+          <div className="pq">Move people</div>
+          {ids.map((id) => (
+            <div className="person" key={id}>
+              <div className="pname">{nm(id)}</div>
+              <select value={rooms[id] || 0} onChange={(e) => onMove(id, +e.target.value)}>
+                <option value={0}>Not placed</option>
+                {Array.from({ length: maxRoom }, (_, i) => <option key={i} value={i + 1}>Room {i + 1}</option>)}
+              </select>
+            </div>
+          ))}
           <div className="row" style={{ justifyContent: 'flex-start' }}>
             <button className="btn small" onClick={() => onVisit(0)}>Watch all</button>
             <button className="btn danger small" onClick={onClose}>Bring everyone back</button>
