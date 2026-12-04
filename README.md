@@ -88,3 +88,4 @@ MIT, see [LICENSE](LICENSE).
 
 ## Ship 8
 - Reactions (emoji float up for everyone), pin/spotlight (local, per viewer; others sit in a strip with their real shapes), light/dark theme toggle (remembered).
+- Chat: reply to a message (quoted), emoji tray, inline photo preview (png/jpg/gif/webp, peer to peer, 10 MB max).

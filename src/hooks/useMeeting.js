@@ -151,10 +151,10 @@ export default function useMeeting({ name, code, isHost: isHostProp, claim, stre
         else if (d.t === 'file') {
           if (d.data && d.data.byteLength <= MAX_FILE + 1024) {
             const url = URL.createObjectURL(new Blob([d.data], { type: d.type || 'application/octet-stream' }));
-            setMessages((m) => [...m, { from: patchName(c.peer, d.from), file: { name: String(d.name).slice(0, 120), size: d.size, url } }]);
+            setMessages((m) => [...m, { from: patchName(c.peer, d.from), file: { name: String(d.name).slice(0, 120), size: d.size, url, img: /^image\/(png|jpe?g|gif|webp)$/.test(d.type || '') } }]);
           }
         }
-        else if (d.t === 'chat') setMessages((m) => [...m, { from: d.name, text: d.text }]);
+        else if (d.t === 'chat') setMessages((m) => [...m, { from: d.name, text: String(d.text).slice(0, 2000), reply: d.reply && { from: String(d.reply.from).slice(0, 40), text: String(d.reply.text).slice(0, 80) } }]);
         else if (d.t === 'host') { if (c.peer === st.hostPeer && d.id) { st.hostPeer = d.id; bump(); } }
         else if (d.t === 'handover') {
           if (c.peer === st.hostPeer && !st.isHost) {
@@ -392,9 +392,9 @@ export default function useMeeting({ name, code, isHost: isHostProp, claim, stre
   const react = (e) => { addFloat(e, 'You'); bcast({ t: 'react', e }); };
   const toggleMic = () => toggleDevice('audio');
   const toggleCam = () => toggleDevice('video');
-  const sendMessage = (text) => {
-    bcast({ t: 'chat', name, text });
-    setMessages((m) => [...m, { from: 'You', text }]);
+  const sendMessage = (text, reply) => {
+    bcast({ t: 'chat', name, text, reply });
+    setMessages((m) => [...m, { from: 'You', text, reply }]);
   };
   // Screen share: swap the outgoing video track on every call in the mesh
   const swapVideo = (track) =>
@@ -441,7 +441,7 @@ export default function useMeeting({ name, code, isHost: isHostProp, claim, stre
     if (!Object.keys(S.current.conns).length) return 'Nobody else is in the meeting yet.';
     const data = await file.arrayBuffer();
     bcast({ t: 'file', from: name, name: file.name, size: file.size, type: file.type, data });
-    setMessages((m) => [...m, { from: 'You', file: { name: file.name, size: file.size, url: URL.createObjectURL(file) } }]);
+    setMessages((m) => [...m, { from: 'You', file: { name: file.name, size: file.size, url: URL.createObjectURL(file), img: /^image\/(png|jpe?g|gif|webp)$/.test(file.type) } }]);
     return '';
   };
   // Host-only actions
