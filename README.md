@@ -95,3 +95,11 @@ MIT, see [LICENSE](LICENSE).
 - Whiteboard (Board button): shared canvas, 6 colours, pen sizes, eraser, export PNG. The host can allow everyone to draw or keep it view-only, and host or co-hosts can clear. Strokes live only in the call (peer to peer); nothing is stored.
 - Background blur and replacement (desktop only, top-bar menu): MediaPipe selfie segmentation runs on your device. The model and runtime are hosted on this site (public/mp), so no frame leaves your computer. It is switched off on phones to protect battery and smoothness. Turning the camera off resets it.
 - Translated captions: pick "Translate" in the captions bar. It uses Chrome's built-in on-device Translator API only (recent desktop Chrome). Text never leaves your device and no third-party service is used. Other browsers keep the original captions.
+
+## Install as an app (PWA)
+Meetly is an installable web app (manifest, icons, service worker, safe-area aware, standalone display).
+- **Android / Chrome:** an **Install** button appears on the home page (or use the browser menu, Install app).
+- **iPhone / iPad:** open the site in Safari, tap **Share**, then **Add to Home Screen**, then **Add**. A dismissible "Get the app" bar on the home page shows these steps. It hides itself once the app is installed or dismissed (remembered on your device only).
+- **Desktop Chrome / Edge:** use the install icon in the address bar.
+
+Not verified on a real iPhone: how iOS runs the installed app (camera and mic permission prompts in standalone mode can differ by iOS version).

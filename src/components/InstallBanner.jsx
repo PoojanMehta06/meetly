@@ -1,0 +1,47 @@
+import { useEffect, useState } from 'react';
+
+const isStandalone = () => window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true;
+const isIOS = () => /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+const ShareIc = () => <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M12 3v12M8 7l4-4 4 4"/><path d="M6 11H5a1 1 0 0 0-1 1v8a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-8a1 1 0 0 0-1-1h-1"/></svg>;
+const PlusIc = () => <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="3"/><path d="M12 8v8M8 12h8"/></svg>;
+
+export default function InstallBanner() {
+  const [ios] = useState(isIOS);
+  const [hidden, setHidden] = useState(() => isStandalone() || !!localStorage.getItem('meetly-install-dismissed'));
+  const [evt, setEvt] = useState(null);
+  const [sheet, setSheet] = useState(false);
+  useEffect(() => {
+    const on = (e) => { e.preventDefault(); setEvt(e); };
+    const done = () => { setEvt(null); setHidden(true); };
+    window.addEventListener('beforeinstallprompt', on); window.addEventListener('appinstalled', done);
+    const mq = window.matchMedia('(display-mode: standalone)'); const ch = () => mq.matches && setHidden(true);
+    mq.addEventListener && mq.addEventListener('change', ch);
+    return () => { window.removeEventListener('beforeinstallprompt', on); window.removeEventListener('appinstalled', done); };
+  }, []);
+  if (hidden || (!ios && !evt)) return null;
+  const dismiss = () => { localStorage.setItem('meetly-install-dismissed', '1'); setHidden(true); setSheet(false); };
+  const install = async () => { if (!evt) return; evt.prompt(); try { await evt.userChoice; } catch {} setEvt(null); };
+  return (
+    <>
+      <div className="installbar slide-up" role="region" aria-label="Get the app">
+        <img src="/icon-192.png" alt="" width="36" height="36" />
+        <span>Get the app</span>
+        {ios ? <button className="btn primary small" onClick={() => setSheet(true)}>Add to Home Screen</button> : <button className="btn primary small" onClick={install}>Install</button>}
+        <button className="btn ghost small" aria-label="Dismiss" onClick={dismiss}>Not now</button>
+      </div>
+      {sheet && (
+        <div className="modal" role="dialog" aria-label="Add Meetly to your Home Screen" onClick={() => setSheet(false)}>
+          <div className="card slide-up iossheet" onClick={(e) => e.stopPropagation()}>
+            <h2>Add Meetly to your Home Screen</h2>
+            <ol className="iosteps">
+              <li><span className="stepic"><ShareIc /></span><span>Tap the <b>Share</b> button in the browser toolbar (the square with an arrow).</span></li>
+              <li><span className="stepic"><PlusIc /></span><span>Scroll down and tap <b>Add to Home Screen</b>.</span></li>
+              <li><span className="stepic"><b>Add</b></span><span>Tap <b>Add</b> in the top corner. Meetly now opens like an app.</span></li>
+            </ol>
+            <div className="row2"><button className="btn primary" onClick={dismiss}>Done, hide this</button><button className="btn ghost" onClick={() => setSheet(false)}>Close</button></div>
+          </div>
+        </div>
+      )}
+    </>
+  );
+}
