@@ -6,7 +6,7 @@ import { parseCode } from './utils.js';
 
 export default function App() {
   const urlCode = parseCode(new URLSearchParams(location.search).get('room') || '');
-  const [step, setStep] = useState(urlCode ? { stage: 'lobby', code: urlCode, isHost: false } : { stage: 'home' });
+  const [step, setStep] = useState(urlCode ? { stage: 'lobby', code: urlCode, isHost: false, claim: !!localStorage.getItem('meetly-host-' + urlCode) } : { stage: 'home' });
   const [session, setSession] = useState(null);
 
   const toHome = () => {
@@ -17,10 +17,11 @@ export default function App() {
   };
 
   if (step.stage === 'room' && session)
-    return <Room key={session.code} name={session.name} code={session.code} isHost={session.isHost} stream={session.stream} onExit={toHome} />;
+    return <Room key={session.code} name={session.name} code={session.code} isHost={session.isHost} claim={session.claim} stream={session.stream} onExit={toHome} />;
   if (step.stage === 'lobby')
-    return <Lobby key={step.code} code={step.code} isHost={step.isHost}
+    return <Lobby key={step.code} code={step.code} isHost={step.isHost} claim={step.claim}
       onBack={toHome}
-      onJoin={(name, stream) => { setSession({ name, stream, code: step.code, isHost: step.isHost }); setStep({ stage: 'room' }); }} />;
+      onJoin={(name, stream) => { if (step.isHost && !localStorage.getItem('meetly-host-' + step.code)) { const b = crypto.getRandomValues(new Uint8Array(16)); localStorage.setItem('meetly-host-' + step.code, Array.from(b).map((x) => x.toString(16).padStart(2, '0')).join('')); }
+        setSession({ name, stream, code: step.code, isHost: step.isHost, claim: step.claim }); setStep({ stage: 'room' }); }} />;
   return <Home onStart={(code, isHost) => setStep({ stage: 'lobby', code, isHost })} />;
 }

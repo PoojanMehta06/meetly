@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import Brand from './Brand.jsx';
 import { MicIcon, MicOffIcon, VideoIcon, VideoOffIcon } from './Icons.jsx';
 
-export default function Lobby({ code, isHost, onJoin, onBack }) {
+export default function Lobby({ code, isHost, claim, onJoin, onBack }) {
   const [name, setName] = useState(localStorage.getItem('meetly-name') || '');
   const [stream, setStream] = useState(null);
   const [mic, setMic] = useState(true);
@@ -13,7 +13,7 @@ export default function Lobby({ code, isHost, onJoin, onBack }) {
   useEffect(() => {
     let s, dead = false;
     (async () => {
-      try { s = await navigator.mediaDevices.getUserMedia({ video: true, audio: true }); }
+      try { s = await navigator.mediaDevices.getUserMedia({ video: { width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 30 } }, audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } }); }
       catch {
         try { s = await navigator.mediaDevices.getUserMedia({ audio: true }); setCam(false); setNote('Camera not available'); }
         catch { s = new MediaStream(); setCam(false); setMic(false); setNote('No camera or microphone access. You can still join and chat.'); }
@@ -51,12 +51,12 @@ export default function Lobby({ code, isHost, onJoin, onBack }) {
           </div>
         </div>
         <form className="joinbox slide-up delay" onSubmit={go}>
-          <h2>{isHost ? 'Your room is ready' : 'Ready to hop in?'}</h2>
+          <h2>{isHost ? 'Ready to start?' : claim ? 'Welcome back, host' : 'Ready to join?'}</h2>
           <div className="codechip">{code}</div>
-          <p className="muted">{isHost ? 'You will be the host.' : 'You will join as a member.'}</p>
+          <p className="muted">{isHost ? 'You will be the host.' : claim ? 'This browser started this room, so you get host back.' : 'You will join as a member.'}</p>
           <input autoFocus placeholder="Your name" value={name} onChange={(e) => setName(e.target.value)} />
           {note && <div className="note">{note}</div>}
-          <button className="btn primary big" type="submit" disabled={!name.trim() || !stream}>{isHost ? 'Start the room' : 'Hop in'}</button>
+          <button className="btn primary big" type="submit" disabled={!name.trim() || !stream}>{isHost ? 'Start meeting' : claim ? 'Rejoin as host' : 'Join now'}</button>
           <button type="button" className="btn ghost" onClick={onBack}>Back</button>
         </form>
       </main>

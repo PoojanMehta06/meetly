@@ -31,9 +31,10 @@ export default function People({ name, isHost, remotes, hostId, mic, cam, action
     </div>
   );
 }
+const TONES = ['#4a6fa5', '#5f8f7a', '#a0705a', '#7a6aa5', '#a5855a', '#5a8fa0', '#a05a6f', '#6f8f4a'];
 export const hue = (n = '?') => {
-  let h = 0; for (const ch of n) h = (h * 31 + ch.charCodeAt(0)) % 360;
-  return `linear-gradient(135deg,hsl(${h} 80% 62%),hsl(${(h + 50) % 360} 80% 55%))`;
+  let h = 0; for (const ch of n) h = (h * 31 + ch.charCodeAt(0)) % TONES.length;
+  return TONES[h];
 };
 const reqText = (r) => {
   const w = r.kind === 'mic' ? 'unmute' : 'turn camera on';

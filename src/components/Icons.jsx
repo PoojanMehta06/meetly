@@ -15,10 +15,8 @@ export const BoardIcon = (p) => <P {...p}><path d="M3 17.3V21h3.7l10.9-10.9-3.7-
 export const RoomsIcon = (p) => <P {...p}><path d="M3 3h8v8H3zm10 0h8v8h-8zM3 13h8v8H3zm10 0h8v8h-8z"/></P>;
 export const Logo = ({ size = 32 }) => (
   <svg width={size} height={size} viewBox="0 0 48 48" aria-hidden="true">
-    <defs><linearGradient id="lg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stopColor="#8b6bff" /><stop offset="1" stopColor="#ff6a55" /></linearGradient></defs>
-    <rect width="48" height="48" rx="16" fill="url(#lg)" />
-    <circle cx="19" cy="24" r="9" fill="#fff" fillOpacity=".95" />
-    <circle cx="30" cy="24" r="9" fill="#ffc247" fillOpacity=".92" />
-    <path d="M19 15.5a9 9 0 0 1 0 17 9 9 0 0 1 0-17z" fill="#ff6a55" fillOpacity=".0" />
+    <rect width="48" height="48" rx="10" fill="#1aa59f" />
+    <circle cx="19" cy="24" r="8" fill="none" stroke="#fff" strokeWidth="3.5" />
+    <circle cx="29" cy="24" r="8" fill="none" stroke="#fff" strokeWidth="3.5" />
   </svg>
 );

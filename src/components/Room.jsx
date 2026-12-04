@@ -12,8 +12,9 @@ import { inviteLink } from '../utils.js';
 const TITLES = { chat: 'Chat', people: 'People', polls: 'Polls', rooms: 'Breakout rooms' };
 const LANGS = [['en-IN', 'English (India)'], ['hi-IN', 'Hindi'], ['gu-IN', 'Gujarati'], ['en-US', 'English (US)']];
 
-export default function Room({ name, code, isHost, stream, onExit }) {
-  const m = useMeeting({ name, code, isHost, stream });
+export default function Room({ name, code, isHost: isHostProp, claim, stream, onExit }) {
+  const m = useMeeting({ name, code, isHost: isHostProp, claim, stream });
+  const isHost = m.isHost;
   const [panel, setPanel] = useState('chat');
   const [open, setOpen] = useState(false);
   const [copied, setCopied] = useState(false);
@@ -25,6 +26,7 @@ export default function Room({ name, code, isHost, stream, onExit }) {
   };
   const choosePanel = (p) => { if (open && panel === p) setOpen(false); else { setPanel(p); setOpen(true); } };
   const end = () => { m.endForAll(); setTimeout(onExit, 300); };
+  const leaveHost = () => { if (m.leaveAsHost()) setTimeout(onExit, 600); else end(); };
   const people = 1 + Object.keys(m.remotes).length;
   const openPolls = m.polls.filter((p) => p.open && p.votes[m.myId || 'me'] === undefined).length;
   const handsCount = Object.keys(m.hands).length;
@@ -82,9 +84,11 @@ export default function Room({ name, code, isHost, stream, onExit }) {
       {confirmEnd && (
         <div className="overlay fade-in"><div className="card slide-up">
           <h2>Leave or end?</h2>
-          <p className="muted">You are the host. Ending closes the meeting for all members.</p>
-          <div className="row"><button className="btn ghost" onClick={() => setConfirmEnd(false)}>Cancel</button>
-            <button className="btn danger" onClick={end}>End meeting for all</button></div>
+          <p className="muted">You are the host. {m.nextHostName ? `If you leave, ${m.nextHostName} becomes host and the meeting keeps going. You can take host back by reopening this link in this browser.` : 'Nobody else is here, so leaving ends the meeting.'}</p>
+          <div className="stack">
+            {m.nextHostName && <button className="btn primary" onClick={leaveHost}>Leave meeting</button>}
+            <button className="btn danger" onClick={end}>End meeting for all</button>
+            <button className="btn ghost" onClick={() => setConfirmEnd(false)}>Cancel</button></div>
         </div></div>
       )}
     </div>

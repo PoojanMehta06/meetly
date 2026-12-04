@@ -8,10 +8,12 @@ A Google Meet style video meeting app built with React, Vite and WebRTC (PeerJS)
 
 ## Features
 - Start a room and get a code like `abc-defg-hij`. Join by code or invite link (`/?room=abc-defg-hij`).
-- Own look: violet and coral palette, a left tool rail and a floating control dock.
+- Clean dark UI with one teal accent, a left tool rail and a control dock.
 - Lobby with camera preview, name, mic and camera toggles.
 - Full mesh video and audio, up to 12 people.
 - Roles: the creator is the Host, everyone else is a Member.
+- Host handover: the host can leave and the next member becomes host; the code keeps working. The creator reopens the link in the same browser to take host back.
+- Video quality: 720p/30fps camera, per-call bitrate caps that step down as the call grows (1.5 Mbps for 1:1 down to about 220 kbps at 10+ people), sharp screen share (1080p, detail hint).
 - Host controls: mute, turn camera off, remove, end meeting for all. The host can also ask a member to unmute or turn the camera on. The member gets Accept or Decline, nothing is forced.
 - Class mode: raise hand (people with a raised hand are listed first, the host can lower hands) and polls (host launches, everyone votes, live results, host closes).
 - Screen sharing, shown as a large tile.
@@ -46,7 +48,8 @@ Build: `npm run build`. Deploy: `npx vercel deploy --prod` (`vercel.json` rewrit
 ## Known limits
 - Full mesh: every person connects to every other person. Comfortable for about 4 to 6 people, gets laggy toward 12.
 - No TURN server. Strict networks or some mobile data connections may fail to connect.
-- Host controls are enforced in the app only. There is no server, so a modified client could ignore them. If the host leaves or closes the tab, the meeting ends for everyone.
+- Host controls are enforced in the app only. There is no server, so a modified client could ignore them. Host handover and reclaim are app-level too: reclaim uses a token in the creator's browser localStorage, so it works from the same browser and device only. If the host closes the tab without choosing Leave, the meeting ends for everyone.
+- Video quality is limited by the mesh: each person uploads their video to every other person, so quality drops as the call grows. A server (SFU such as LiveKit) fixes this for big calls.
 - Peers find each other through the free public PeerJS cloud server.
 - Live captions need Chrome (Web Speech API). Each person's browser captions their own voice and shares the text. Chrome sends audio to Google's speech service. Automated tests use a simulated recogniser, so real speech accuracy depends on your mic and language.
 - Files are capped at 10 MB.
