@@ -4,11 +4,14 @@ export const applyTheme = (t) => { document.documentElement.dataset.theme = t; }
 export default function ThemeToggle({ floating = false }) {
   const [t, setT] = useState(() => localStorage.getItem('meetly-theme') || 'dark');
   useEffect(() => { applyTheme(t); localStorage.setItem('meetly-theme', t); }, [t]);
+  const light = t === 'light';
   return (
-    <button className={'themebtn' + (floating ? ' floating' : '')} onClick={() => setT(t === 'dark' ? 'light' : 'dark')} title={t === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'} aria-label="Toggle theme">
-      {t === 'dark'
-        ? <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><path d="M12 7a5 5 0 1 0 0 10 5 5 0 0 0 0-10zm0-5h0v3h0V2zm0 17v3h0v-3zM2 12h3v0H2zm17 0h3v0h-3zM5 5l2 2L5 5zm12 12l2 2-2-2zM5 19l2-2-2 2zM17 7l2-2-2 2z"/></svg>
-        : <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg>}
+    <button className={'themesw' + (floating ? ' floating' : '')} role="switch" aria-checked={light} data-t={t} onClick={() => setT(light ? 'dark' : 'light')} title={light ? 'Switch to dark theme' : 'Switch to light theme'} aria-label="Light theme">
+      <span className="trk" aria-hidden="true"><i className="st s1" /><i className="st s2" /><i className="st s3" /><i className="cl c1" /><i className="cl c2" /></span>
+      <span className="thumb" aria-hidden="true">
+        <svg className="moon" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" fill="#E8EEF0" /><circle cx="9" cy="9.5" r="2" fill="#C5D0D4" /><circle cx="15" cy="14.5" r="2.6" fill="#C5D0D4" /><circle cx="14.5" cy="7.5" r="1.1" fill="#C5D0D4" /></svg>
+        <svg className="sun" viewBox="0 0 24 24"><g stroke="#F59E0B" strokeWidth="1.8" strokeLinecap="round"><path d="M12 1.8v2.4M12 19.8v2.4M1.8 12h2.4M19.8 12h2.4M4.8 4.8l1.7 1.7M17.5 17.5l1.7 1.7M4.8 19.2l1.7-1.7M17.5 6.5l1.7-1.7" /></g><circle cx="12" cy="12" r="5.6" fill="#FBBF24" /></svg>
+      </span>
     </button>
   );
 }
