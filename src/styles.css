@@ -291,3 +291,5 @@ input:focus,select:focus{border-color:var(--primary);box-shadow:0 0 0 1px var(--
 .iossheet,.sched{background:var(--surface);opacity:1}.installbar span{white-space:nowrap}
 
 .netq{font-style:normal;font-size:11px;margin-left:6px;padding:1px 6px;border-radius:8px;background:#f9ab00;color:#222}.netq.weak{background:#d93025;color:#fff}
+.preview:has(.avatar.big){min-height:260px}
+.preview .avatar.big{position:absolute;left:50%;top:calc((100% - 72px) / 2);transform:translate(-50%,-50%);width:clamp(64px,32vw,110px);height:clamp(64px,32vw,110px);font-size:clamp(28px,13vw,48px)}

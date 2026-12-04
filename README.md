@@ -126,3 +126,4 @@ Demo faces are illustrated avatars, not real people.
 - A tile shows "Fair" or "Weak connection" when that person's link is reduced.
 - If a link goes disconnected or failed, an ICE restart is tried, and the person is only dropped after about 10 seconds of failure.
 - There is no TURN relay (it needs an account). Very strict networks or long distances can still fail or lag. A free Metered or Cloudflare TURN key would fix most of those.
+- Lobby preview and camera now ask phones for an exact portrait 9:16 frame (falling back to ideal, then whatever the camera offers, always shown whole). The avatar and buttons no longer overlap in the camera-off preview.
