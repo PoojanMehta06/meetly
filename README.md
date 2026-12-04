@@ -131,3 +131,6 @@ Demo faces are illustrated avatars, not real people.
 
 ### Reload safety
 Pull-to-refresh and overscroll bounce are disabled. During a call the browser asks before closing or reloading, and standalone mode blocks F5/Ctrl+R. If the page reloads anyway, the app rejoins the same room with the same name and mic/camera state. This uses only this tab's sessionStorage; nothing is sent to a server.
+
+### Home
+The home screen shows a feature showcase (hand raise queue, polls, breakout rooms, whiteboard, captions and translation, waiting room, schedule, attendance, blur, install, no sign-up).
