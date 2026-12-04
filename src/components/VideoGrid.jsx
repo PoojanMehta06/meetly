@@ -22,7 +22,7 @@ function pack(asp, W, H) {
   return asp.map((a) => ({ w: Math.floor(h * a), h }));
 }
 
-export default function VideoGrid({ name, isHost, local, mic, cam, sharing, hand, remotes, hostId, hands, canSee }) {
+export default function VideoGrid({ name, isHost, local, mic, cam, sharing, hand, remotes, hostId, hands, canSee, netQ = {} }) {
   const vis = Object.entries(remotes).filter(([id]) => canSee(id));
   const n = 1 + vis.length;
   const anyShare = sharing || vis.some(([, r]) => r.sharing);
@@ -41,7 +41,7 @@ export default function VideoGrid({ name, isHost, local, mic, cam, sharing, hand
 
   const tiles = [
     { id: 'me', el: (k, cls, st) => <VideoTile key={k} cls={cls} style={st} onAspect={(v) => setAsp(k, v)} pinned={pin === k} onPin={() => setPin(pin === k ? null : k)} mirror stream={local} name={name + ' (You)'} muted isHost={isHost} mic={mic} cam={sharing ? true : cam} sharing={sharing} hand={hand} /> },
-    ...vis.map(([id, r]) => ({ id, el: (k, cls, st) => <VideoTile key={k} cls={cls} style={st} onAspect={(v) => setAsp(k, v)} pinned={pin === k} onPin={() => setPin(pin === k ? null : k)} stream={r.stream} name={r.name || 'Guest'} isHost={id === hostId} mic={r.mic !== false} cam={r.sharing ? true : r.cam !== false} sharing={!!r.sharing} hand={!!hands[id]} /> })),
+    ...vis.map(([id, r]) => ({ id, el: (k, cls, st) => <VideoTile key={k} cls={cls} style={st} onAspect={(v) => setAsp(k, v)} pinned={pin === k} onPin={() => setPin(pin === k ? null : k)} net={netQ[id]} stream={r.stream} name={r.name || 'Guest'} isHost={id === hostId} mic={r.mic !== false} cam={r.sharing ? true : r.cam !== false} sharing={!!r.sharing} hand={!!hands[id]} /> })),
   ];
 
   if (anyShare && n > 1) {

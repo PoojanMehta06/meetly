@@ -120,3 +120,9 @@ Not verified on a real iPhone: how iOS runs the installed app (camera and mic pe
 | ![Whiteboard](docs/whiteboard.png) | ![Schedule](docs/schedule.png) | ![iOS steps](docs/ios-sheet.png) |
 
 Demo faces are illustrated avatars, not real people.
+
+## Weak-network handling
+- Every 2 seconds each link is checked for round-trip time and packet loss. On loss above 5% or RTT above 400 ms, video steps down (resolution, then frame rate and bitrate) on that link only, in five levels. It steps back up slowly (about 10 seconds of clean stats per step). Audio is never reduced.
+- A tile shows "Fair" or "Weak connection" when that person's link is reduced.
+- If a link goes disconnected or failed, an ICE restart is tried, and the person is only dropped after about 10 seconds of failure.
+- There is no TURN relay (it needs an account). Very strict networks or long distances can still fail or lag. A free Metered or Cloudflare TURN key would fix most of those.

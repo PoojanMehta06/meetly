@@ -289,3 +289,5 @@ input:focus,select:focus{border-color:var(--primary);box-shadow:0 0 0 1px var(--
 .iossheet{max-width:440px;width:100%;text-align:left;margin-bottom:env(safe-area-inset-bottom)}.iosteps{list-style:none;padding:0;margin:0 0 12px;display:flex;flex-direction:column;gap:12px}
 .iosteps li{display:flex;gap:12px;align-items:center;font-size:14px}.stepic{width:48px;height:48px;flex:none;border-radius:12px;background:var(--sc-high);display:flex;align-items:center;justify-content:center;color:var(--primary)}
 .iossheet,.sched{background:var(--surface);opacity:1}.installbar span{white-space:nowrap}
+
+.netq{font-style:normal;font-size:11px;margin-left:6px;padding:1px 6px;border-radius:8px;background:#f9ab00;color:#222}.netq.weak{background:#d93025;color:#fff}

@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { MicOffIcon, HandIcon } from './Icons.jsx';
 import { hue } from './People.jsx';
 
-export default function VideoTile({ stream, name, muted, isHost, mic = true, cam = true, sharing = false, hand = false, style, cls = '', onAspect, mirror = false, pinned = false, onPin }) {
+export default function VideoTile({ stream, name, muted, isHost, mic = true, cam = true, sharing = false, hand = false, style, cls = '', onAspect, mirror = false, pinned = false, onPin, net }) {
   const ref = useRef();
   const box = useRef();
   const [fit, setFit] = useState('contain');
@@ -57,7 +57,7 @@ export default function VideoTile({ stream, name, muted, isHost, mic = true, cam
       {hand && <div className="handflag"><HandIcon size={18} /></div>}
       <div className="label">
         {!mic && <MicOffIcon size={14} />}
-        <span>{name}{sharing ? ' (presenting)' : ''}</span>
+        <span>{name}{sharing ? ' (presenting)' : ''}</span>{net && net !== 'good' && <em className={'netq ' + net} title={net === 'weak' ? 'Weak connection: video is reduced to keep audio clear' : 'Connection is fair: video quality lowered'}>{net === 'weak' ? 'Weak connection' : 'Fair'}</em>}
         {isHost && <em className="badge">Host</em>}
       </div>
     </div>

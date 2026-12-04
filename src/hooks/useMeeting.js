@@ -22,6 +22,7 @@ export default function useMeeting({ name, code, isHost: isHostProp, claim, stre
   const [sharing, setSharing] = useState(false);
   const [trLang, setTrLangState] = useState(() => localStorage.getItem('meetly-trlang') || '');
   const [trStat, setTrStat] = useState('');
+  const [netQ, setNetQ] = useState({});
   const [effect, setEffect] = useState('none');
   const [effFps, setEffFps] = useState(0);
   const [effErr, setEffErr] = useState('');
@@ -59,8 +60,11 @@ export default function useMeeting({ name, code, isHost: isHostProp, claim, stre
     const sharingNow = !!st.screen;
     const cam = n <= 2 ? { br: 1500000, scale: 1, fps: 30 } : n <= 4 ? { br: 900000, scale: 1, fps: 30 } : n <= 6 ? { br: 600000, scale: 1.5, fps: 30 } : n <= 9 ? { br: 350000, scale: 2, fps: 24 } : { br: 220000, scale: 2.5, fps: 20 };
     const scr = n <= 2 ? 2500000 : n <= 4 ? 1800000 : n <= 6 ? 1200000 : 800000;
-    Object.values(st.calls).forEach((call) => {
+    st.ql = st.ql || {};
+    Object.entries(st.calls).forEach(([pid, call]) => {
       const pc = call.peerConnection; if (!pc) return;
+      const lv = st.ql[pid] || 0;
+      const F = [[1, 1, 1], [0.6, 1.5, 1], [0.35, 2, 0.75], [0.2, 3, 0.5], [0.08, 4, 0.33]][lv];
       pc.getSenders().forEach((snd) => {
         if (!snd.track) return;
         if (snd.track.kind === 'audio') {
@@ -73,11 +77,11 @@ export default function useMeeting({ name, code, isHost: isHostProp, claim, stre
           const e = p.encodings[0];
           if (sharingNow) {
             try { snd.track.contentHint = 'detail'; } catch {}
-            e.maxBitrate = scr; e.scaleResolutionDownBy = 1; e.maxFramerate = 15;
+            e.maxBitrate = Math.round(scr * F[0]); e.scaleResolutionDownBy = 1; e.maxFramerate = 15;
             p.degradationPreference = 'maintain-resolution';
           } else {
             try { snd.track.contentHint = 'motion'; } catch {}
-            e.maxBitrate = cam.br; e.scaleResolutionDownBy = cam.scale; e.maxFramerate = cam.fps;
+            e.maxBitrate = Math.round(cam.br * F[0]); e.scaleResolutionDownBy = cam.scale * F[1]; e.maxFramerate = Math.max(8, Math.round(cam.fps * F[2]));
             p.degradationPreference = 'maintain-framerate';
           }
           snd.setParameters(p).catch(() => {});
@@ -264,7 +268,7 @@ export default function useMeeting({ name, code, isHost: isHostProp, claim, stre
       c.on('close', () => dropPeer(c.peer));
       c.on('error', () => dropPeer(c.peer));
       const pc = () => c.peerConnection;
-      const iv = setInterval(() => { const x = pc(); if (x && (x.iceConnectionState === 'failed' || x.iceConnectionState === 'closed')) { clearInterval(iv); dropPeer(c.peer); } if (st.conns[c.peer] !== c) clearInterval(iv); }, 2000);
+      const iv = setInterval(() => { const x = pc(); if (x && (x.iceConnectionState === 'failed' || x.iceConnectionState === 'closed')) { st.failT = st.failT || {}; const k = c.peer; if (x.iceConnectionState === 'closed' || (st.failT[k] && Date.now() - st.failT[k] > 10000)) { clearInterval(iv); dropPeer(c.peer); } else if (!st.failT[k]) st.failT[k] = Date.now(); } else if (st.failT) delete st.failT[c.peer]; if (st.conns[c.peer] !== c) clearInterval(iv); }, 2000);
     };
 
     const callPeer = (id) => {
@@ -337,6 +341,32 @@ export default function useMeeting({ name, code, isHost: isHostProp, claim, stre
       const now = Date.now();
       if (!st.isWaiting) Object.keys(st.conns).forEach((id) => { if (st.seen[id] && now - st.seen[id] > 20000) dropPeer(id); });
     }, 4000);
+    // Network watch: every 2s read RTT and packet loss per link; step video quality down fast, back up slowly. Audio is untouched.
+    st.ql = {}; st.good = {}; st.bad = {}; st.ice = {};
+    st.netw = setInterval(async () => {
+      let changed = false; const q = {};
+      for (const [pid, call] of Object.entries(st.calls)) {
+        const pc = call.peerConnection; if (!pc || pc.connectionState === 'closed') continue;
+        try {
+          const rep = await pc.getStats(); let loss = 0, rtt = 0;
+          rep.forEach((r) => {
+            if (r.type === 'remote-inbound-rtp' && r.kind === 'video') { loss = Math.max(loss, r.fractionLost || 0); if (r.roundTripTime) rtt = Math.max(rtt, r.roundTripTime * 1000); }
+            if (r.type === 'candidate-pair' && r.nominated && r.currentRoundTripTime) rtt = Math.max(rtt, r.currentRoundTripTime * 1000);
+          });
+          const lv = st.ql[pid] || 0;
+          const bad = loss > 0.05 || rtt > 400;
+          if (bad) { st.good[pid] = 0; if (lv < 4) { st.ql[pid] = lv + 1; changed = true; } }
+          else if (loss < 0.02 && rtt < 250) { st.good[pid] = (st.good[pid] || 0) + 1; if (lv > 0 && st.good[pid] >= 5) { st.ql[pid] = lv - 1; st.good[pid] = 0; changed = true; } }
+          q[pid] = (st.ql[pid] || 0) >= 3 || pc.iceConnectionState === 'disconnected' ? 'weak' : (st.ql[pid] || 0) >= 1 ? 'fair' : 'good';
+          // ICE restart: give a broken link a chance to recover before the peer is dropped
+          if (pc.iceConnectionState === 'disconnected' || pc.iceConnectionState === 'failed') {
+            if (!st.ice[pid] || Date.now() - st.ice[pid] > 8000) { st.ice[pid] = Date.now(); try { pc.restartIce && pc.restartIce(); } catch {} }
+          }
+        } catch {}
+      }
+      setNetQ((o) => (JSON.stringify(o) === JSON.stringify(q) ? o : q));
+      if (changed) applyQuality();
+    }, 2000);
     const bye = () => { try { broadcast({ t: 'bye' }); } catch {} };
     st.bye = bye;
     window.addEventListener('pagehide', bye); window.addEventListener('beforeunload', bye);
@@ -413,7 +443,7 @@ export default function useMeeting({ name, code, isHost: isHostProp, claim, stre
     };
     boot(st.isHost ? 'host' : claim ? 'claim' : 'member');
 
-    return () => { if (!st.handover) { try { st.bye && st.bye(); } catch {} } st.unbye && st.unbye(); if (st.screen) { try { st.screen.stop(); } catch {} st.screen = null; } clearInterval(st.watch); st.left = true; st.cc = false; st.ccReq.clear(); st.sync(); try { st.peer.destroy(); } catch {} if (st.desk) { try { st.desk.destroy(); } catch {} st.desk = null; } st.conns = {}; st.calls = {}; };
+    return () => { if (!st.handover) { try { st.bye && st.bye(); } catch {} } st.unbye && st.unbye(); if (st.screen) { try { st.screen.stop(); } catch {} st.screen = null; } clearInterval(st.watch); clearInterval(st.netw); st.left = true; st.cc = false; st.ccReq.clear(); st.sync(); try { st.peer.destroy(); } catch {} if (st.desk) { try { st.desk.destroy(); } catch {} st.desk = null; } st.conns = {}; st.calls = {}; };
   }, [name, code, isHostProp, claim, stream]);
 
   const bcast = (msg) => Object.values(S.current.conns).forEach((c) => c.open && c.send(msg));
@@ -690,5 +720,5 @@ export default function useMeeting({ name, code, isHost: isHostProp, claim, stre
   const moveToRoom = (id, n) => { if (!S.current.isHost) return; const a = { ...S.current.rooms }; if (n) a[id] = n; else delete a[id]; S.current.rooms = a; bcast({ t: 'bo', assign: a }); bump(); };
   const closeRooms = () => { if (!S.current.isHost) return; S.current.rooms = {}; bcast({ t: 'bo', assign: {} }); bump(); };
   const sv = S.current;
-  return { trLang, setTrLang, trStat, effect, effFps, effErr, chooseEffect, wb: sv.wb, wbAllow: sv.wbAllow, canDraw, wbStroke, wbClear, wbSetAllow, myIdWb: myId, setOnBoard: (f) => { S.current.onBoard = f; }, downloadAttendance, mode: sv.mode, waiting: sv.waiting, isWaiting: sv.isWaiting, canMod, cohosts: sv.cohosts, admit, setMode, setCohost, floats, react, setRoomsMap, moveToRoom, ccStat, ccPeerBad, leaveAsHost, nextHostName: (() => { const id = nextHostId(); return id && remotes[id] ? remotes[id].name || 'Guest' : ''; })(), ask, answerAsk, askUser, reqs: S.current.reqs, ccLang, setCcLang, hands: sv.hands, hand: sv.hand, toggleHand, lowerHand, polls: sv.polls, createPoll, votePoll, closePoll, myId, rooms: sv.rooms, myRoom, canSee, splitRooms, visitRoom, closeRooms, cc, caps, ccErr, toggleCC, sendFile, localView, sharing, startShare, stopShare, remotes, messages, mic, cam, status, endReason, hostId: S.current.hostPeer, isHost: S.current.isHost, toggleMic, toggleCam, sendMessage, actions, endForAll };
+  return { netQ, trLang, setTrLang, trStat, effect, effFps, effErr, chooseEffect, wb: sv.wb, wbAllow: sv.wbAllow, canDraw, wbStroke, wbClear, wbSetAllow, myIdWb: myId, setOnBoard: (f) => { S.current.onBoard = f; }, downloadAttendance, mode: sv.mode, waiting: sv.waiting, isWaiting: sv.isWaiting, canMod, cohosts: sv.cohosts, admit, setMode, setCohost, floats, react, setRoomsMap, moveToRoom, ccStat, ccPeerBad, leaveAsHost, nextHostName: (() => { const id = nextHostId(); return id && remotes[id] ? remotes[id].name || 'Guest' : ''; })(), ask, answerAsk, askUser, reqs: S.current.reqs, ccLang, setCcLang, hands: sv.hands, hand: sv.hand, toggleHand, lowerHand, polls: sv.polls, createPoll, votePoll, closePoll, myId, rooms: sv.rooms, myRoom, canSee, splitRooms, visitRoom, closeRooms, cc, caps, ccErr, toggleCC, sendFile, localView, sharing, startShare, stopShare, remotes, messages, mic, cam, status, endReason, hostId: S.current.hostPeer, isHost: S.current.isHost, toggleMic, toggleCam, sendMessage, actions, endForAll };
 }
