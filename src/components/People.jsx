@@ -1,6 +1,6 @@
 import { HandIcon } from './Icons.jsx';
 
-export default function People({ myId, canMod, cohosts, onCohost, mode, onMode, waiting, onAdmit, name, isHost, remotes, hostId, mic, cam, actions, hands, onLower, reqs, onAsk }) {
+export default function People({ onAttend, myId, canMod, cohosts, onCohost, mode, onMode, waiting, onAdmit, name, isHost, remotes, hostId, mic, cam, actions, hands, onLower, reqs, onAsk }) {
   const row = (id, key, n, host, me, m, c) => (
     <div className="person slide-in" key={id}>
       <div className="avatar small" style={{ background: hue(n) }}>{(n || '?')[0].toUpperCase()}</div>
@@ -26,6 +26,7 @@ export default function People({ myId, canMod, cohosts, onCohost, mode, onMode, 
   const raised = ids.filter((k) => hands[k]).length;
   return (
     <div className="people">
+      {isHost && <div className="modebox"><button className="btn small" onClick={onAttend}>Download attendance (CSV)</button></div>}
       {isHost && <div className="modebox"><label>Who can join
         <select value={mode} onChange={(e) => onMode(e.target.value)}>
           <option value="open">Anyone with the link</option>

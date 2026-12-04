@@ -91,3 +91,4 @@ MIT, see [LICENSE](LICENSE).
 - Chat: reply to a message (quoted), emoji tray, inline photo preview (png/jpg/gif/webp, peer to peer, 10 MB max).
 - Host controls: **waiting room** (host admits or denies each newcomer), **meeting lock** (nobody new can join), **co-hosts** (host can promote a member; co-hosts can mute, turn cameras off, remove and admit). All app-level, with no server enforcing them.
 - Scheduling: a Schedule button on the home page builds an invite link and a calendar file (.ics) in your browser, plus an Add to Google Calendar link. Nothing is stored.
+- Attendance: the host can download a CSV (name, joined, left, minutes) from the People panel. Built in the host's browser from live events; nothing is stored on a server.

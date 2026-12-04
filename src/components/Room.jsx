@@ -105,7 +105,7 @@ export default function Room({ name, code, isHost: isHostProp, claim, stream, on
             <div className="sidehead">{TITLES[panel]}{panel === 'people' ? ` (${people})` : ''}
               <button className="linkbtn" onClick={() => setOpen(false)}>Close</button></div>
             {panel === 'chat' && <Chat messages={m.messages} onSend={m.sendMessage} onFile={m.sendFile} />}
-            {panel === 'people' && <People myId={m.myId} canMod={m.canMod} cohosts={m.cohosts} onCohost={m.setCohost} mode={m.mode} onMode={m.setMode} waiting={m.waiting} onAdmit={m.admit} name={name} isHost={isHost} remotes={m.remotes} hostId={m.hostId} mic={m.mic} cam={m.cam} actions={m.actions} hands={m.hands} onLower={m.lowerHand} reqs={m.reqs} onAsk={m.askUser} />}
+            {panel === 'people' && <People onAttend={m.downloadAttendance} myId={m.myId} canMod={m.canMod} cohosts={m.cohosts} onCohost={m.setCohost} mode={m.mode} onMode={m.setMode} waiting={m.waiting} onAdmit={m.admit} name={name} isHost={isHost} remotes={m.remotes} hostId={m.hostId} mic={m.mic} cam={m.cam} actions={m.actions} hands={m.hands} onLower={m.lowerHand} reqs={m.reqs} onAsk={m.askUser} />}
             {panel === 'polls' && <Polls polls={m.polls} isHost={isHost} myId={m.myId} onCreate={m.createPoll} onVote={m.votePoll} onClose={m.closePoll} />}
             {panel === 'rooms' && <Rooms isHost={isHost} rooms={m.rooms} myRoom={m.myRoom} people={people} hostId={m.hostId} remotes={m.remotes} onSplit={m.splitRooms} onAssign={m.setRoomsMap} onMove={m.moveToRoom} onVisit={m.visitRoom} onClose={m.closeRooms} />}
           </aside>

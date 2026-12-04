@@ -33,7 +33,7 @@ export default function useMeeting({ name, code, isHost: isHostProp, claim, stre
   const [ask, setAsk] = useState(null);
   const [, setTick] = useState(0);
   const hostId = peerIdFor(code);
-  const S = useRef({ isHost: isHostProp, hostPeer: peerIdFor(code), peer: null, conns: {}, calls: {}, left: false, mic: true, cam: true, out: stream, screen: null, hands: {}, reqs: {}, hand: false, polls: [], rooms: {}, mode: 'open', admitted: {}, waiting: {}, cohosts: new Set(), isWaiting: false });
+  const S = useRef({ isHost: isHostProp, hostPeer: peerIdFor(code), peer: null, conns: {}, calls: {}, left: false, mic: true, cam: true, out: stream, screen: null, hands: {}, reqs: {}, hand: false, polls: [], rooms: {}, attend: [], mode: 'open', admitted: {}, waiting: {}, cohosts: new Set(), isWaiting: false });
   const bump = () => setTick((x) => x + 1);
 
   const patch = (id, p) => { if (p.name) (S.current.names = S.current.names || {})[id] = p.name; setRemotes((r) => ({ ...r, [id]: { ...(r[id] || {}), ...p } })); };
@@ -90,6 +90,7 @@ export default function useMeeting({ name, code, isHost: isHostProp, claim, stre
   useEffect(() => {
     const st = S.current;
     st.left = false;
+    st.startedAt = st.startedAt || Date.now();
     st.out = stream;
     st.mk = (v) => new MediaStream([v || stream.getVideoTracks()[0] || blank('video'), stream.getAudioTracks()[0] || blank('audio')]);
     st.done = false;
@@ -102,6 +103,7 @@ export default function useMeeting({ name, code, isHost: isHostProp, claim, stre
     st.seen = {};
     const dropPeer = (id) => {
       if (!st.conns[id] && !st.calls[id] && !st.seen[id]) { setRemotes((r) => { if (!r[id]) return r; const n = { ...r }; delete n[id]; return n; }); return; }
+      if (st.attend) { const r = st.attend.find((x) => x.id === id && !x.left); if (r) r.left = Date.now(); }
       try { st.conns[id] && st.conns[id].close(); } catch {}
       try { st.calls[id] && st.calls[id].close(); } catch {}
       delete st.conns[id]; delete st.calls[id]; delete st.seen[id]; st.ccReq.delete(id); st.sync();
@@ -120,6 +122,7 @@ export default function useMeeting({ name, code, isHost: isHostProp, claim, stre
         if (d.t === 'bye') { if (c.peer !== st.hostPeer) dropPeer(c.peer); return; }
         if (d.t === 'hi') {
           patch(c.peer, { name: d.name, mic: d.mic, cam: d.cam });
+          if (!st.attend.some((x) => x.id === c.peer && !x.left)) st.attend.push({ id: c.peer, name: String(d.name || 'Guest').slice(0, 40), joined: Date.now() });
           if (d.hand) st.hands[c.peer] = d.hts || Date.now();
           if (st.claiming === 'want' && c.peer === st.hostPeer) { st.claiming = 'sent'; c.send({ t: 'reclaim', token: localStorage.getItem('meetly-host-' + code) || '' }); }
           bump();
@@ -532,6 +535,16 @@ export default function useMeeting({ name, code, isHost: isHostProp, claim, stre
     st.isHost = false; st.hostPeer = id; bump();
     return true;
   };
+  const downloadAttendance = () => {
+    const st = S.current; const now = Date.now();
+    const q = (v) => '"' + String(v).replace(/"/g, '""').replace(/^([=+\-@])/, "'$1") + '"';
+    const f = (t) => (t ? new Date(t).toLocaleString() : '');
+    const rows = [{ name: name + ' (host/you)', joined: st.startedAt, left: now }, ...st.attend.map((r) => ({ name: r.name, joined: r.joined, left: r.left || now, still: !r.left }))];
+    const csv = 'Name,Joined,Left,Minutes\r\n' + rows.map((r) => [q(r.name), q(f(r.joined)), q(r.still || r.name.endsWith('(host/you)') ? 'still in meeting' : f(r.left)), Math.max(0, Math.round((r.left - r.joined) / 60000))].join(',')).join('\r\n');
+    const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv' }));
+    const a = document.createElement('a'); a.href = url; a.download = 'meetly-attendance-' + code + '.csv'; document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 2000);
+  };
   const endForAll = () => { bcast({ t: 'end' }); };
   const st0 = S.current;
   const myRoomOf = (id) => st0.rooms[id] || 0;
@@ -585,5 +598,5 @@ export default function useMeeting({ name, code, isHost: isHostProp, claim, stre
   const moveToRoom = (id, n) => { if (!S.current.isHost) return; const a = { ...S.current.rooms }; if (n) a[id] = n; else delete a[id]; S.current.rooms = a; bcast({ t: 'bo', assign: a }); bump(); };
   const closeRooms = () => { if (!S.current.isHost) return; S.current.rooms = {}; bcast({ t: 'bo', assign: {} }); bump(); };
   const sv = S.current;
-  return { mode: sv.mode, waiting: sv.waiting, isWaiting: sv.isWaiting, canMod, cohosts: sv.cohosts, admit, setMode, setCohost, floats, react, setRoomsMap, moveToRoom, ccStat, ccPeerBad, leaveAsHost, nextHostName: (() => { const id = nextHostId(); return id && remotes[id] ? remotes[id].name || 'Guest' : ''; })(), ask, answerAsk, askUser, reqs: S.current.reqs, ccLang, setCcLang, hands: sv.hands, hand: sv.hand, toggleHand, lowerHand, polls: sv.polls, createPoll, votePoll, closePoll, myId, rooms: sv.rooms, myRoom, canSee, splitRooms, visitRoom, closeRooms, cc, caps, ccErr, toggleCC, sendFile, localView, sharing, startShare, stopShare, remotes, messages, mic, cam, status, endReason, hostId: S.current.hostPeer, isHost: S.current.isHost, toggleMic, toggleCam, sendMessage, actions, endForAll };
+  return { downloadAttendance, mode: sv.mode, waiting: sv.waiting, isWaiting: sv.isWaiting, canMod, cohosts: sv.cohosts, admit, setMode, setCohost, floats, react, setRoomsMap, moveToRoom, ccStat, ccPeerBad, leaveAsHost, nextHostName: (() => { const id = nextHostId(); return id && remotes[id] ? remotes[id].name || 'Guest' : ''; })(), ask, answerAsk, askUser, reqs: S.current.reqs, ccLang, setCcLang, hands: sv.hands, hand: sv.hand, toggleHand, lowerHand, polls: sv.polls, createPoll, votePoll, closePoll, myId, rooms: sv.rooms, myRoom, canSee, splitRooms, visitRoom, closeRooms, cc, caps, ccErr, toggleCC, sendFile, localView, sharing, startShare, stopShare, remotes, messages, mic, cam, status, endReason, hostId: S.current.hostPeer, isHost: S.current.isHost, toggleMic, toggleCam, sendMessage, actions, endForAll };
 }
