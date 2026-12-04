@@ -1,0 +1,7 @@
+{
+  "appId": "app.meetly.client",
+  "appName": "Meetly",
+  "webDir": "dist",
+  "server": { "url": "https://meetlyweb.vercel.app", "androidScheme": "https", "cleartext": false },
+  "android": { "allowMixedContent": false }
+}

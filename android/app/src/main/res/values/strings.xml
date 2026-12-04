@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Meetly</string>
+    <string name="title_activity_main">Meetly</string>
+    <string name="package_name">app.meetly.client</string>
+    <string name="custom_url_scheme">app.meetly.client</string>
+</resources>

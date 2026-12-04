@@ -103,3 +103,9 @@ Meetly is an installable web app (manifest, icons, service worker, safe-area awa
 - **Desktop Chrome / Edge:** use the install icon in the address bar.
 
 Not verified on a real iPhone: how iOS runs the installed app (camera and mic permission prompts in standalone mode can differ by iOS version).
+
+## Android app (APK)
+`android/` is a Capacitor wrapper that opens the live site (https://meetlyweb.vercel.app) in a WebView with camera and mic permission, so the app always runs the latest version.
+- Build (needs JDK 21 and the Android SDK 34): `npm i && cd android && ./gradlew assembleDebug`. The APK lands in `android/app/build/outputs/apk/debug/`.
+- It is **debug-signed** (Android's auto-generated debug key, never stored in the repo). Install by enabling "install unknown apps" for your file manager or browser.
+- Not tested on a real Android phone. **Screen sharing does not work inside the WebView** (Android WebView has no getDisplayMedia). A native MediaProjection plugin plus a foreground service could add it: roughly 2 to 4 days of work and a Play-Store-style permission flow, so it is not built.
