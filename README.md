@@ -62,3 +62,8 @@ MIT, see [LICENSE](LICENSE).
 ## Look and video (ship 3)
 - Material 3 tonal dark theme with frosted-glass panels (dock, sidebars, dialogs). Solid fallback where backdrop-filter is missing or reduced transparency is on; lighter blur on phones.
 - Video is never cropped: tiles use full-frame (object-fit: contain), no forced aspect ratio. Phones in portrait request a portrait camera frame (720x1280), laptops 1280x720.
+
+## Ship 4
+- Meet-style grid: equal tiles (16:9 on wide screens, 4:3 on phones) sized so everyone fits on one screen; 2-person phone call shows the other person full with a small self view; phones page after 6 tiles (swipe or dots), desktop after 12. Active speaker gets a highlighted border.
+- Names are sent on join (call metadata and hello) and refreshed every 4s; people who leave (button, tab close, network drop) are removed through a leave message, closed-connection detection and a 20s heartbeat timeout.
+- Camera and mic are truly released when off (track.stop()) and re-acquired when on, in the lobby and in the call; leaving stops everything including screen share. Captions stop listening while muted.

@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { getTrack, blank } from '../media.js';
 import Peer from 'peerjs';
 import { peerIdFor } from '../utils.js';
 
@@ -86,17 +87,31 @@ export default function useMeeting({ name, code, isHost: isHostProp, claim, stre
     const st = S.current;
     st.left = false;
     st.out = stream;
+    st.mk = (v) => new MediaStream([v || stream.getVideoTracks()[0] || blank('video'), stream.getAudioTracks()[0] || blank('audio')]);
     st.done = false;
     st.lang = ccLang;
-    st.mic = stream.getAudioTracks().some((t) => t.enabled);
-    st.cam = stream.getVideoTracks().some((t) => t.enabled);
+    st.mic = stream.getAudioTracks().some((t) => t.readyState === 'live');
+    st.cam = stream.getVideoTracks().some((t) => t.readyState === 'live');
 
     const broadcast = (msg) => Object.values(st.conns).forEach((c) => c.open && c.send(msg));
 
+    st.seen = {};
+    const dropPeer = (id) => {
+      if (!st.conns[id] && !st.calls[id] && !st.seen[id]) { setRemotes((r) => { if (!r[id]) return r; const n = { ...r }; delete n[id]; return n; }); return; }
+      try { st.conns[id] && st.conns[id].close(); } catch {}
+      try { st.calls[id] && st.calls[id].close(); } catch {}
+      delete st.conns[id]; delete st.calls[id]; delete st.seen[id]; st.ccReq.delete(id); st.sync();
+      delete st.hands[id]; bump();
+      setRemotes((r) => { const n = { ...r }; delete n[id]; return n; });
+      if (id === st.hostPeer && !st.isHost && !st.left) finish('The host left, so the meeting ended.');
+    };
     const setupConn = (c) => {
       st.conns[c.peer] = c;
       c.on('open', () => { c.send({ t: 'hi', name, mic: st.mic, cam: st.cam, hand: st.hand, hts: st.handTs }); c.send({ t: 'sync', polls: st.polls, rooms: st.isHost ? st.rooms : undefined }); if (st.screen) c.send({ t: 'share', on: true }); if (st.cc) c.send({ t: 'ccreq', on: true }); });
       c.on('data', (d) => {
+        st.seen[c.peer] = Date.now();
+        if (d.t === 'hb') { if (d.name) patch(c.peer, { name: d.name, mic: d.mic, cam: d.cam }); return; }
+        if (d.t === 'bye') { if (c.peer !== st.hostPeer) dropPeer(c.peer); return; }
         if (d.t === 'hi') {
           patch(c.peer, { name: d.name, mic: d.mic, cam: d.cam });
           if (d.hand) st.hands[c.peer] = d.hts || Date.now();
@@ -165,25 +180,24 @@ export default function useMeeting({ name, code, isHost: isHostProp, claim, stre
         else if (c.peer === st.hostPeer && !st.isHost) {
           if (d.t === 'end') finish('The host ended the meeting.');
           if (d.t === 'cmd') {
-            if (d.a === 'mute') { stream.getAudioTracks().forEach((t) => (t.enabled = false)); st.mic = false; setMic(false); broadcast({ t: 'state', mic: false, cam: st.cam }); }
-            if (d.a === 'camoff') { stream.getVideoTracks().forEach((t) => (t.enabled = false)); st.cam = false; setCam(false); broadcast({ t: 'state', mic: st.mic, cam: false }); }
+            if (d.a === 'mute') { if (st.mic) st.toggleDev('audio'); broadcast({ t: 'state', mic: false, cam: st.cam }); }
+            if (d.a === 'camoff') { if (st.cam) st.toggleDev('video'); broadcast({ t: 'state', mic: st.mic, cam: false }); }
             if (d.a === 'askmic' || d.a === 'askcam') setAsk({ kind: d.a === 'askmic' ? 'mic' : 'cam' });
             if (d.a === 'lowerhand') { st.hand = false; delete st.hands.me; broadcast({ t: 'hand', on: false }); bump(); }
             if (d.a === 'remove') { st.left = true; finish('You were removed from the meeting by the host.'); }
           }
         }
       });
-      c.on('close', () => {
-        delete st.conns[c.peer]; st.ccReq.delete(c.peer); st.sync();
-        delete st.hands[c.peer]; bump();
-        setRemotes((r) => { const n = { ...r }; delete n[c.peer]; return n; });
-        if (c.peer === st.hostPeer && !st.isHost && !st.left) finish('The host left, so the meeting ended.');
-      });
+      c.on('close', () => dropPeer(c.peer));
+      c.on('error', () => dropPeer(c.peer));
+      const pc = () => c.peerConnection;
+      const iv = setInterval(() => { const x = pc(); if (x && (x.iceConnectionState === 'failed' || x.iceConnectionState === 'closed')) { clearInterval(iv); dropPeer(c.peer); } if (st.conns[c.peer] !== c) clearInterval(iv); }, 2000);
     };
 
     const callPeer = (id) => {
       setupConn(st.peer.connect(id));
-      const call = st.peer.call(id, st.out);
+      const call = st.peer.call(id, st.mk(st.screen), { metadata: { name } });
+      call.on('close', () => dropPeer(id));
       st.calls[id] = call;
       call.on('stream', (s) => { patch(id, { stream: s }); setTimeout(applyQuality, 800); });
     };
@@ -192,7 +206,7 @@ export default function useMeeting({ name, code, isHost: isHostProp, claim, stre
     // after silence or about a minute, so every end starts a fresh recogniser after a short delay (with backoff).
     const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
     st.ccReq = new Set(); st.cc = false; st.recog = null; st.fatal = false; st.backoff = 300;
-    const want = () => !!SR && !st.fatal && !st.left && (st.cc || st.ccReq.size > 0);
+    const want = () => !!SR && !st.fatal && !st.left && st.mic && (st.cc || st.ccReq.size > 0);
     const startRecog = () => {
       if (st.recog || !want()) return;
       const r = new SR();
@@ -230,7 +244,16 @@ export default function useMeeting({ name, code, isHost: isHostProp, claim, stre
       else if (st.recog) { const r = st.recog; st.recog = null; try { r.abort(); } catch {} }
     };
     st.restartRecog = () => { if (st.recog) { const r = st.recog; try { r.abort(); } catch {} } };
-    st.watch = setInterval(() => { if (want() && !st.recog) startRecog(); }, 4000);
+    st.watch = setInterval(() => {
+      if (want() && !st.recog) startRecog();
+      broadcast({ t: 'hb', name, mic: st.mic, cam: st.cam });
+      const now = Date.now();
+      Object.keys(st.conns).forEach((id) => { if (st.seen[id] && now - st.seen[id] > 20000) dropPeer(id); });
+    }, 4000);
+    const bye = () => { try { broadcast({ t: 'bye' }); } catch {} };
+    st.bye = bye;
+    window.addEventListener('pagehide', bye); window.addEventListener('beforeunload', bye);
+    st.unbye = () => { window.removeEventListener('pagehide', bye); window.removeEventListener('beforeunload', bye); };
     // Join desk: after a host handover the new host also registers the public code id, so the code keeps working.
     st.deskTries = 0;
     const startDesk = () => {
@@ -273,8 +296,10 @@ export default function useMeeting({ name, code, isHost: isHostProp, claim, stre
       });
       peer.on('call', (call) => {
         if (st.isHost && !st.conns[call.peer] && Object.keys(st.conns).length >= MAX_PEOPLE - 1) return;
-        call.answer(st.out);
+        call.answer(st.mk(st.screen));
         st.calls[call.peer] = call;
+        if (call.metadata && call.metadata.name) patch(call.peer, { name: call.metadata.name });
+        call.on('close', () => dropPeer(call.peer));
         call.on('stream', (s) => { patch(call.peer, { stream: s }); setTimeout(applyQuality, 800); });
       });
       peer.on('error', (e) => {
@@ -290,22 +315,43 @@ export default function useMeeting({ name, code, isHost: isHostProp, claim, stre
     };
     boot(st.isHost ? 'host' : claim ? 'claim' : 'member');
 
-    return () => { clearInterval(st.watch); st.left = true; st.cc = false; st.ccReq.clear(); st.sync(); try { st.peer.destroy(); } catch {} if (st.desk) { try { st.desk.destroy(); } catch {} st.desk = null; } st.conns = {}; st.calls = {}; };
+    return () => { if (!st.handover) { try { st.bye && st.bye(); } catch {} } st.unbye && st.unbye(); if (st.screen) { try { st.screen.stop(); } catch {} st.screen = null; } clearInterval(st.watch); st.left = true; st.cc = false; st.ccReq.clear(); st.sync(); try { st.peer.destroy(); } catch {} if (st.desk) { try { st.desk.destroy(); } catch {} st.desk = null; } st.conns = {}; st.calls = {}; };
   }, [name, code, isHostProp, claim, stream]);
 
   const bcast = (msg) => Object.values(S.current.conns).forEach((c) => c.open && c.send(msg));
-  const toggleMic = () => {
-    const t = stream.getAudioTracks(); if (!t.length) return;
-    t.forEach((x) => (x.enabled = !x.enabled));
-    S.current.mic = t[0].enabled; setMic(t[0].enabled);
-    bcast({ t: 'state', mic: S.current.mic, cam: S.current.cam });
+  // Mic and camera are really released when off (track.stop()), so the browser's in-use light goes out.
+  // Turning back on gets a fresh track from the device and swaps it into every call.
+  const swapTrack = (kind, track) =>
+    Object.values(S.current.calls).forEach((c) => {
+      const snd = c.peerConnection && c.peerConnection.getSenders().find((x) => (x.track ? x.track.kind === kind : x.__k === kind));
+      if (snd) { snd.__k = kind; if (!(kind === 'video' && S.current.screen)) snd.replaceTrack(track).catch(() => {}); }
+    });
+  const toggleDevice = async (kind) => {
+    const st = S.current;
+    if (st['b' + kind]) return; st['b' + kind] = true;
+    const isMic = kind === 'audio';
+    const live = isMic ? st.mic : st.cam;
+    try {
+      if (live) {
+        (isMic ? stream.getAudioTracks() : stream.getVideoTracks()).forEach((t) => { t.stop(); stream.removeTrack(t); });
+        swapTrack(kind, blank(kind));
+        isMic ? (st.mic = false, setMic(false)) : (st.cam = false, setCam(false));
+        if (isMic) st.sync();
+      } else {
+        const t = await getTrack(kind);
+        stream.addTrack(t);
+        swapTrack(kind, t);
+        isMic ? (st.mic = true, setMic(true)) : (st.cam = true, setCam(true));
+        if (!isMic) { setTimeout(applyQuality, 500); setLocalView(stream); }
+        if (isMic) st.sync();
+      }
+      bcast({ t: 'state', mic: st.mic, cam: st.cam });
+    } catch { /* device unavailable */ }
+    st['b' + kind] = false;
   };
-  const toggleCam = () => {
-    const t = stream.getVideoTracks(); if (!t.length) return;
-    t.forEach((x) => (x.enabled = !x.enabled));
-    S.current.cam = t[0].enabled; setCam(t[0].enabled);
-    bcast({ t: 'state', mic: S.current.mic, cam: S.current.cam });
-  };
+  S.current.toggleDev = toggleDevice;
+  const toggleMic = () => toggleDevice('audio');
+  const toggleCam = () => toggleDevice('video');
   const sendMessage = (text) => {
     bcast({ t: 'chat', name, text });
     setMessages((m) => [...m, { from: 'You', text }]);
@@ -321,8 +367,7 @@ export default function useMeeting({ name, code, isHost: isHostProp, claim, stre
     if (!st.screen) return;
     const tr = st.screen; st.screen = null;
     tr.onended = null; tr.stop();
-    st.out = stream;
-    swapVideo(stream.getVideoTracks()[0] || null);
+    swapVideo(stream.getVideoTracks()[0] || blank('video'));
     setLocalView(stream); setSharing(false);
     bcast({ t: 'share', on: false });
   };
@@ -335,7 +380,7 @@ export default function useMeeting({ name, code, isHost: isHostProp, claim, stre
       const tr = d.getVideoTracks()[0];
       try { tr.contentHint = 'detail'; } catch {}
       st.screen = tr;
-      st.out = new MediaStream([tr, ...stream.getAudioTracks()]);
+      
       swapVideo(tr);
       setLocalView(new MediaStream([tr])); setSharing(true);
       bcast({ t: 'share', on: true });
@@ -373,18 +418,14 @@ export default function useMeeting({ name, code, isHost: isHostProp, claim, stre
     st.reqs[id] = { kind, state: 'pending', ts: Date.now() }; bump();
     setTimeout(() => { const r = st.reqs[id]; if (r && r.state === 'pending' && r.kind === kind) { r.state = 'noanswer'; bump(); setTimeout(() => { delete st.reqs[id]; bump(); }, 6000); } }, 60000);
   };
-  const answerAsk = (ok) => {
+  const answerAsk = async (ok) => {
     const st = S.current; const a = ask; setAsk(null);
     if (!a) return;
     let done = ok;
     if (ok) {
-      const tracks = a.kind === 'mic' ? stream.getAudioTracks() : stream.getVideoTracks();
-      if (!tracks.length) done = false;
-      else {
-        tracks.forEach((t) => (t.enabled = true));
-        if (a.kind === 'mic') { st.mic = true; setMic(true); } else { st.cam = true; setCam(true); }
-        bcast({ t: 'state', mic: st.mic, cam: st.cam });
-      }
+      const isMic = a.kind === 'mic';
+      if (isMic ? !st.mic : !st.cam) await toggleDevice(isMic ? 'audio' : 'video');
+      done = isMic ? st.mic : st.cam;
     }
     const hc = st.conns[st.hostPeer]; if (hc && hc.open) hc.send({ t: 'reqres', kind: a.kind, ok: done });
   };

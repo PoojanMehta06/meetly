@@ -144,8 +144,9 @@ input:focus,select:focus{border-color:var(--primary);box-shadow:0 0 0 1px var(--
  .stage{flex-direction:column;padding:0 8px 4px}
  .rail{order:2;flex-direction:row;width:100%;justify-content:center;gap:4px;padding:0}
  .railbtn{flex-direction:row;gap:6px;padding:8px 12px;border-radius:20px;font-size:12px}.railbtn svg{width:18px;height:18px}.dot{top:-2px;right:0}
- .grid{order:1;grid-template-columns:repeat(2,1fr)!important;grid-template-rows:none!important;grid-auto-rows:minmax(170px,1fr);overflow-y:auto;gap:8px;align-content:stretch}
- .grid>.tile:only-child{grid-column:1/-1}
+ .gridwrap{order:1}
+ .grid.has-share{order:1;grid-template-columns:repeat(2,1fr)!important;grid-template-rows:none!important;grid-auto-rows:minmax(170px,1fr);overflow-y:auto;gap:8px;align-content:stretch}
+ .grid.fit{gap:8px}
  .tile{min-height:0;border-radius:16px}
  .tile.sharing{grid-column:1/-1!important;grid-row:span 2!important;order:-1}
  .side{position:absolute;left:8px;right:8px;bottom:4px;height:62%;z-index:6;border-radius:28px}
@@ -154,3 +155,18 @@ input:focus,select:focus{border-color:var(--primary);box-shadow:0 0 0 1px var(--
  .round{width:42px;height:42px}.round.end{width:54px}
 }
 @media(max-width:380px){.round{width:38px;height:38px}.round.end{width:48px}.dock{gap:4px}}
+
+.gridwrap{flex:1;min-width:0;min-height:0;display:flex;flex-direction:column;gap:6px}
+.gridwrap>.grid{flex:1;min-height:0}
+.grid.fit>.tile{min-height:0;min-width:0}
+.dots{display:flex;justify-content:center;gap:8px;height:16px;align-items:center}
+.dots button{width:8px;height:8px;padding:0;border-radius:50%;background:var(--outline,#6b7978);opacity:.6;min-width:0;min-height:0}
+.dots button.on{background:var(--primary);opacity:1;width:20px;border-radius:8px}
+
+.tile.speaking{box-shadow:0 0 0 3px var(--primary)}
+.grid.fit{display:grid;gap:8px;overflow:hidden}
+.grid.fit>.tile{min-width:0;min-height:0}
+.gridwrap{position:relative}
+.pipmode>.tile.pip{position:absolute;right:10px;bottom:10px;width:30%;max-width:130px;aspect-ratio:3/4;height:auto;z-index:3;border-radius:14px;box-shadow:0 6px 18px rgba(0,0,0,.45)}
+.pipmode>.tile.pip .label{display:none}
+.pipmode{position:relative}

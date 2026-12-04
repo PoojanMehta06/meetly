@@ -1,15 +1,7 @@
+import { getTrack, videoConstraints } from '../media.js';
 import { useEffect, useRef, useState } from 'react';
 import Brand from './Brand.jsx';
 import { MicIcon, MicOffIcon, VideoIcon, VideoOffIcon } from './Icons.jsx';
-
-// No forced aspect ratio or crop: ask for a size hint that matches the device. Phones in portrait get a portrait
-// frame (720x1280), laptops and landscape get 1280x720. The browser may pick the closest size the camera supports.
-const videoConstraints = () => {
-  const phone = window.matchMedia('(pointer: coarse)').matches && Math.min(window.innerWidth, window.innerHeight) < 820;
-  const portrait = window.innerHeight > window.innerWidth;
-  if (phone) return { facingMode: 'user', width: { ideal: portrait ? 720 : 1280 }, height: { ideal: portrait ? 1280 : 720 }, frameRate: { ideal: 30 } };
-  return { width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 30 } };
-};
 
 export default function Lobby({ code, isHost, claim, onJoin, onBack }) {
   const [name, setName] = useState(localStorage.getItem('meetly-name') || '');
@@ -18,6 +10,8 @@ export default function Lobby({ code, isHost, claim, onJoin, onBack }) {
   const [cam, setCam] = useState(true);
   const [note, setNote] = useState('');
   const vref = useRef();
+  const joined = useRef(false);
+  const sref = useRef(null);
 
   useEffect(() => {
     let s, dead = false;
@@ -28,23 +22,34 @@ export default function Lobby({ code, isHost, claim, onJoin, onBack }) {
         catch { s = new MediaStream(); setCam(false); setMic(false); setNote('No camera or microphone access. You can still join and chat.'); }
       }
       if (dead) return s.getTracks().forEach((t) => t.stop());
-      setStream(s);
+      sref.current = s; setStream(s);
     })();
-    return () => { dead = true; };
+    // Leaving the lobby without joining (back, or the page closes) releases the camera and mic.
+    return () => { dead = true; if (!joined.current && sref.current) sref.current.getTracks().forEach((t) => t.stop()); };
   }, []);
   useEffect(() => { if (vref.current) vref.current.srcObject = stream; }, [stream]);
 
-  const toggle = (kind) => {
-    if (!stream) return;
-    const tr = kind === 'mic' ? stream.getAudioTracks() : stream.getVideoTracks();
-    if (!tr.length) return;
-    tr.forEach((t) => (t.enabled = !t.enabled));
-    kind === 'mic' ? setMic(tr[0].enabled) : setCam(tr[0].enabled);
+  const [busy, setBusy] = useState(false);
+  // Turning off really stops the track so the browser's camera/mic light goes out; turning on gets a fresh one.
+  const toggle = async (kind) => {
+    if (!stream || busy) return;
+    const on = kind === 'mic' ? mic : cam;
+    const get = () => (kind === 'mic' ? stream.getAudioTracks() : stream.getVideoTracks());
+    if (on) {
+      get().forEach((t) => { t.stop(); stream.removeTrack(t); });
+      kind === 'mic' ? setMic(false) : setCam(false);
+    } else {
+      setBusy(true);
+      try { const t = await getTrack(kind === 'mic' ? 'audio' : 'video'); stream.addTrack(t); kind === 'mic' ? setMic(true) : setCam(true); setNote(''); }
+      catch { setNote(kind === 'mic' ? 'Microphone not available' : 'Camera not available'); }
+      setBusy(false);
+    }
   };
   const go = (e) => {
     e.preventDefault();
     if (!name.trim() || !stream) return;
     localStorage.setItem('meetly-name', name.trim());
+    joined.current = true;
     onJoin(name.trim(), stream, mic, cam);
   };
   return (
