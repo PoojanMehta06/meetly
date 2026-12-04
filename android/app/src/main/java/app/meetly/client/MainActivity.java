@@ -28,10 +28,19 @@ public class MainActivity extends BridgeActivity {
         });
     }
     // Notification "Leave" action lands here (singleTask): ask the page to leave the call.
+    // App-link intents (https://meetlyweb.vercel.app/?room=...) load the full URL so the invite code survives.
     private void handleIntent(Intent i) {
-        if (i != null && CallService.ACTION_LEAVE.equals(i.getAction()) && bridge != null && bridge.getWebView() != null) {
+        if (i == null || bridge == null || bridge.getWebView() == null) return;
+        if (CallService.ACTION_LEAVE.equals(i.getAction())) {
             bridge.getWebView().post(() -> bridge.getWebView().evaluateJavascript(
                 "(function(){try{window.meetlyLeave&&window.meetlyLeave()}catch(e){}})()", null));
+            return;
+        }
+        if (Intent.ACTION_VIEW.equals(i.getAction()) && i.getData() != null) {
+            final String url = i.getData().toString();
+            if (url.startsWith("https://meetlyweb.vercel.app")) {
+                bridge.getWebView().postDelayed(() -> bridge.getWebView().loadUrl(url), 600);
+            }
         }
     }
 

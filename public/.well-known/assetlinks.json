@@ -1,0 +1,11 @@
+[{
+  "relation": ["delegate_permission/common.handle_all_urls"],
+  "target": {
+    "namespace": "android_app",
+    "package_name": "app.meetly.client",
+    "sha256_cert_fingerprints": [
+      "BB:63:25:F6:2D:CA:8B:87:1E:E9:35:F8:DE:B9:82:62:2F:4B:79:E8:67:06:D3:DB:18:81:CA:C1:48:1C:24:40",
+      "C4:88:CE:8B:10:54:94:79:6B:AF:66:36:51:3D:49:68:68:6D:C4:38:65:32:60:14:D8:92:28:E3:A7:6C:70:40"
+    ]
+  }
+}]
