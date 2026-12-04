@@ -3,6 +3,8 @@ export const isApp = () => typeof window !== 'undefined' && !!window.Capacitor &
 export const isAndroidBrowser = () => !isApp() && /Android/i.test(navigator.userAgent);
 export const isInAppBrowser = () => !isApp() && /FBAN|FBAV|Instagram|WhatsApp|Snapchat|TikTok|LinkedInApp|Twitter/i.test(navigator.userAgent || '');
 export const APK_URL = 'https://github.com/PoojanMehta06/meetly/releases/latest/download/Meetly.apk';
+// Flip to true when the GitHub Release APK is published; until then Android browsers are not offered the APK (link would 404).
+export const APK_LIVE = false;
 const plugin = () => (isApp() && window.Capacitor.Plugins && window.Capacitor.Plugins.ScreenShare) || (isApp() && window.Capacitor.registerPlugin ? window.Capacitor.registerPlugin('ScreenShare') : null);
 
 // Starts native screen capture and returns { track, stop } where track is a canvas-backed video track

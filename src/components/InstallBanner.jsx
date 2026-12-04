@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { isApp, isAndroidBrowser, isInAppBrowser, APK_URL } from '../native.js';
+import { isApp, isAndroidBrowser, isInAppBrowser, APK_URL, APK_LIVE } from '../native.js';
 
 const isStandalone = () => isApp() || window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true;
 const isIOS = () => /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
@@ -19,7 +19,7 @@ export default function InstallBanner({ join }) {
     mq.addEventListener && mq.addEventListener('change', ch);
     return () => { window.removeEventListener('beforeinstallprompt', on); window.removeEventListener('appinstalled', done); };
   }, []);
-  const apk = isAndroidBrowser();
+  const apk = isAndroidBrowser() && APK_LIVE;
   const iab = isInAppBrowser();
   if (hidden || (!ios && !evt && !apk && !iab)) return null;
   const dismiss = () => { localStorage.setItem('meetly-install-dismissed', '1'); setHidden(true); setSheet(false); };
