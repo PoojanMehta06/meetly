@@ -20,6 +20,8 @@ export default function useMeeting({ name, code, isHost: isHostProp, claim, stre
   const [cam, setCam] = useState(() => stream.getVideoTracks().some((t) => t.enabled));
   const [localView, setLocalView] = useState(stream);
   const [sharing, setSharing] = useState(false);
+  const [trLang, setTrLangState] = useState(() => localStorage.getItem('meetly-trlang') || '');
+  const [trStat, setTrStat] = useState('');
   const [effect, setEffect] = useState('none');
   const [effFps, setEffFps] = useState(0);
   const [effErr, setEffErr] = useState('');
@@ -99,9 +101,32 @@ export default function useMeeting({ name, code, isHost: isHostProp, claim, stre
     st.mk = (v) => new MediaStream([v || st.effTrack || stream.getVideoTracks()[0] || blank('video'), stream.getAudioTracks()[0] || blank('audio')]);
     st.done = false;
     st.lang = ccLang;
+    st.trLang = localStorage.getItem('meetly-trlang') || '';
     st.mic = stream.getAudioTracks().some((t) => t.readyState === 'live');
     st.cam = stream.getVideoTracks().some((t) => t.readyState === 'live');
 
+    st.trs = {};
+    const getTr = async (from, to) => {
+      const k = from + '>' + to;
+      if (st.trs[k]) return st.trs[k];
+      if (typeof self === 'undefined' || !('Translator' in self)) throw new Error('unsupported');
+      const av = await self.Translator.availability({ sourceLanguage: from, targetLanguage: to });
+      if (av === 'unavailable') throw new Error('pair');
+      const t = await self.Translator.create({ sourceLanguage: from, targetLanguage: to });
+      st.trs[k] = t; return t;
+    };
+    st.getTr = getTr;
+    const translateCap = async (who, text, lang) => {
+      const from = String(lang).split('-')[0];
+      try {
+        const t = await getTr(from, st.trLang);
+        const out = await t.translate(text);
+        setTrStat('ok'); addCap(who, out, true);
+      } catch (e) {
+        setTrStat(String(e && e.message) === 'unsupported' ? 'unsupported' : String(e && e.name) === 'NotAllowedError' ? 'needgesture' : 'pair');
+        addCap(who, text, true);
+      }
+    };
     const broadcast = (msg) => Object.values(st.conns).forEach((c) => c.open && c.send(msg));
 
     st.seen = {};
@@ -157,7 +182,11 @@ export default function useMeeting({ name, code, isHost: isHostProp, claim, stre
         else if (d.t === 'bo') { if (c.peer === st.hostPeer) { st.rooms = d.assign || {}; bump(); } }
         else if (d.t === 'state') patch(c.peer, { mic: d.mic, cam: d.cam });
         else if (d.t === 'share') patch(c.peer, { sharing: d.on });
-        else if (d.t === 'cap') addCap(d.name, d.text, !!d.final);
+        else if (d.t === 'cap') {
+          const nm = String(d.name).slice(0, 40), tx = String(d.text).slice(0, 500), from = String(d.lang || '').split('-')[0];
+          if (st.trLang && d.final && from && from !== st.trLang && /^[a-z]{2,3}$/.test(from)) translateCap(nm, tx, from);
+          else addCap(nm, tx, !!d.final);
+        }
         else if (d.t === 'ccreq') { if (d.on) st.ccReq.add(c.peer); else st.ccReq.delete(c.peer); st.sync(); }
         else if (d.t === 'file') {
           if (d.data && d.data.byteLength <= MAX_FILE + 1024) {
@@ -265,7 +294,8 @@ export default function useMeeting({ name, code, isHost: isHostProp, claim, stre
           if (!text) continue;
           const fin = ev.results[i].isFinal;
           addCap(name, text, fin);
-          broadcast({ t: 'cap', name, text, final: fin });
+          broadcast({ t: 'cap', name, text, final: fin, lang: st.lang });
+          if (fin && st.trLang && String(st.lang).split('-')[0] !== st.trLang) translateCap(name, text, st.lang);
         }
         st.backoff = 300;
       };
@@ -440,6 +470,19 @@ export default function useMeeting({ name, code, isHost: isHostProp, claim, stre
     return () => { clearTimeout(t); window.removeEventListener('resize', on); window.removeEventListener('orientationchange', on); };
   }, [stream]);
   const react = (e) => { addFloat(e, 'You'); bcast({ t: 'react', e }); };
+  const setTrLang = async (l) => {
+    const st = S.current; st.trLang = l; setTrLangState(l); setTrStat('');
+    if (l) localStorage.setItem('meetly-trlang', l); else localStorage.removeItem('meetly-trlang');
+    if (!l) return;
+    if (!('Translator' in self)) { setTrStat('unsupported'); return; }
+    // Download the language pack now (this click counts as the user gesture Chrome needs), from the other languages we can hear.
+    try {
+      const froms = ['en', 'hi', 'gu'].filter((f) => f !== l);
+      setTrStat('loading');
+      const r = await Promise.all(froms.map((f) => st.getTr(f, l).catch(() => null)));
+      setTrStat(r.some(Boolean) ? 'ok' : 'pair');
+    } catch { setTrStat('pair'); }
+  };
   const chooseEffect = async (kind) => {
     const st = S.current;
     setEffErr('');
@@ -647,5 +690,5 @@ export default function useMeeting({ name, code, isHost: isHostProp, claim, stre
   const moveToRoom = (id, n) => { if (!S.current.isHost) return; const a = { ...S.current.rooms }; if (n) a[id] = n; else delete a[id]; S.current.rooms = a; bcast({ t: 'bo', assign: a }); bump(); };
   const closeRooms = () => { if (!S.current.isHost) return; S.current.rooms = {}; bcast({ t: 'bo', assign: {} }); bump(); };
   const sv = S.current;
-  return { effect, effFps, effErr, chooseEffect, wb: sv.wb, wbAllow: sv.wbAllow, canDraw, wbStroke, wbClear, wbSetAllow, myIdWb: myId, setOnBoard: (f) => { S.current.onBoard = f; }, downloadAttendance, mode: sv.mode, waiting: sv.waiting, isWaiting: sv.isWaiting, canMod, cohosts: sv.cohosts, admit, setMode, setCohost, floats, react, setRoomsMap, moveToRoom, ccStat, ccPeerBad, leaveAsHost, nextHostName: (() => { const id = nextHostId(); return id && remotes[id] ? remotes[id].name || 'Guest' : ''; })(), ask, answerAsk, askUser, reqs: S.current.reqs, ccLang, setCcLang, hands: sv.hands, hand: sv.hand, toggleHand, lowerHand, polls: sv.polls, createPoll, votePoll, closePoll, myId, rooms: sv.rooms, myRoom, canSee, splitRooms, visitRoom, closeRooms, cc, caps, ccErr, toggleCC, sendFile, localView, sharing, startShare, stopShare, remotes, messages, mic, cam, status, endReason, hostId: S.current.hostPeer, isHost: S.current.isHost, toggleMic, toggleCam, sendMessage, actions, endForAll };
+  return { trLang, setTrLang, trStat, effect, effFps, effErr, chooseEffect, wb: sv.wb, wbAllow: sv.wbAllow, canDraw, wbStroke, wbClear, wbSetAllow, myIdWb: myId, setOnBoard: (f) => { S.current.onBoard = f; }, downloadAttendance, mode: sv.mode, waiting: sv.waiting, isWaiting: sv.isWaiting, canMod, cohosts: sv.cohosts, admit, setMode, setCohost, floats, react, setRoomsMap, moveToRoom, ccStat, ccPeerBad, leaveAsHost, nextHostName: (() => { const id = nextHostId(); return id && remotes[id] ? remotes[id].name || 'Guest' : ''; })(), ask, answerAsk, askUser, reqs: S.current.reqs, ccLang, setCcLang, hands: sv.hands, hand: sv.hand, toggleHand, lowerHand, polls: sv.polls, createPoll, votePoll, closePoll, myId, rooms: sv.rooms, myRoom, canSee, splitRooms, visitRoom, closeRooms, cc, caps, ccErr, toggleCC, sendFile, localView, sharing, startShare, stopShare, remotes, messages, mic, cam, status, endReason, hostId: S.current.hostPeer, isHost: S.current.isHost, toggleMic, toggleCam, sendMessage, actions, endForAll };
 }

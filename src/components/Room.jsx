@@ -15,6 +15,7 @@ import { ChatIcon, PeopleIcon, HandIcon, PollIcon, MicIcon } from './Icons.jsx';
 
 const PHONE = typeof window !== 'undefined' && window.matchMedia('(pointer: coarse)').matches && Math.min(window.screen.width, window.screen.height) < 820;
 const TITLES = { chat: 'Chat', people: 'People', polls: 'Polls', rooms: 'Breakout rooms', board: 'Whiteboard' };
+const TR = [['en', 'English'], ['hi', 'Hindi'], ['gu', 'Gujarati'], ['mr', 'Marathi'], ['es', 'Spanish'], ['fr', 'French'], ['de', 'German']];
 const LANGS = [['en-IN', 'English (India)'], ['hi-IN', 'Hindi'], ['gu-IN', 'Gujarati'], ['en-US', 'English (US)']];
 
 export default function Room({ name, code, isHost: isHostProp, claim, stream, onExit }) {
@@ -126,7 +127,11 @@ export default function Room({ name, code, isHost: isHostProp, claim, stream, on
           <div className="capmeta"><span>Live captions</span>
             <select value={m.ccLang} onChange={(e) => m.setCcLang(e.target.value)} title="The language you speak">
               {LANGS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+            </select>
+            <select value={m.trLang} onChange={(e) => m.setTrLang(e.target.value)} title="Translate other people's captions into this language (on your device)">
+              <option value="">Translate: off</option>{TR.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
             </select></div>
+          {m.trLang && <div className="note">{{ unsupported: 'Translation needs a recent desktop Chrome (on-device Translator). Showing original captions.', loading: 'Preparing the language packs on this device...', needgesture: 'Chrome needs you to pick the language again to download the pack.', pair: 'This language pair is not available on this device. Showing the original.', ok: 'Translated on your device. Nothing is sent to a server.' }[m.trStat] || ''}</div>}
           <div className={'ccstat ' + m.ccStat}>{{ unsupported: 'This browser cannot do live captions (use Chrome or Edge).', insecure: 'Captions need a secure (https) page.', muted: 'Your mic is muted, so your speech is not captioned.', starting: 'Starting captions...', listening: 'Listening (' + m.ccLang + ')', hearing: 'Hearing you', blocked: 'Captions blocked. Allow the microphone and speech service for this site, then toggle CC.', retrying: 'Speech service interrupted, retrying...' }[m.ccStat] || ''}</div>
           {Object.keys(m.ccPeerBad).length > 0 && <div className="note">{Object.keys(m.ccPeerBad).map((id) => (m.remotes[id] && m.remotes[id].name) || 'Someone').join(', ')}: this device cannot caption speech, so their words will not appear.</div>}
           {m.ccErr && <div className="note">{m.ccErr}</div>}
