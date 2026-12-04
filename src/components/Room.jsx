@@ -5,6 +5,7 @@ import Chat from './Chat.jsx';
 import People from './People.jsx';
 import Polls from './Polls.jsx';
 import Rooms from './Rooms.jsx';
+import { BACKGROUNDS } from '../effects.js';
 import Whiteboard from './Whiteboard.jsx';
 import Dock, { Rail } from './Controls.jsx';
 import Brand from './Brand.jsx';
@@ -12,6 +13,7 @@ import ThemeToggle from './ThemeToggle.jsx';
 import { inviteLink } from '../utils.js';
 import { ChatIcon, PeopleIcon, HandIcon, PollIcon, MicIcon } from './Icons.jsx';
 
+const PHONE = typeof window !== 'undefined' && window.matchMedia('(pointer: coarse)').matches && Math.min(window.screen.width, window.screen.height) < 820;
 const TITLES = { chat: 'Chat', people: 'People', polls: 'Polls', rooms: 'Breakout rooms', board: 'Whiteboard' };
 const LANGS = [['en-IN', 'English (India)'], ['hi-IN', 'Hindi'], ['gu-IN', 'Gujarati'], ['en-US', 'English (US)']];
 
@@ -97,7 +99,9 @@ export default function Room({ name, code, isHost: isHostProp, claim, stream, on
         <span className="role">{isHost ? 'Host' : 'Member'} - {people} here</span>
         {m.myRoom > 0 && <span className="role">Breakout room {m.myRoom}</span>}
         {m.sharing && <span className="presenting-banner">You are presenting <button className="btn small danger" onClick={m.stopShare}>Stop</button></span>}
-        {m.status === 'connecting' && <span className="muted">Connecting...</span>}<span style={{ marginLeft: 'auto' }}><ThemeToggle /></span></div>
+        {m.status === 'connecting' && <span className="muted">Connecting...</span>}{!PHONE && m.cam && <select className="fxsel" value={m.effect} aria-label="Background effect" onChange={(e) => m.chooseEffect(e.target.value)}><option value="none">Background: none</option>{Object.entries(BACKGROUNDS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select>}
+        {m.effErr && <span className="muted">{m.effErr}</span>}{m.effect !== 'none' && !m.effErr && m.effFps > 0 && <span className="muted">{m.effFps} fps</span>}
+        <span style={{ marginLeft: 'auto' }}><ThemeToggle /></span></div>
       <div className="stage">
         <Rail panel={open ? panel : ''} onPanel={choosePanel} pollBadge={openPolls} handsCount={handsCount} chatBadge={unread} roomsBadge={m.myRoom > 0 && !(open && panel === 'rooms') ? 1 : 0} />
         <VideoGrid name={name} isHost={isHost} local={m.localView} mic={m.mic} cam={m.cam} sharing={m.sharing} hand={m.hand} remotes={m.remotes} hostId={m.hostId} hands={m.hands} canSee={m.canSee} />

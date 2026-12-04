@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { startEffect } from '../effects.js';
 import { getTrack, blank } from '../media.js';
 import Peer from 'peerjs';
 import { peerIdFor } from '../utils.js';
@@ -19,6 +20,9 @@ export default function useMeeting({ name, code, isHost: isHostProp, claim, stre
   const [cam, setCam] = useState(() => stream.getVideoTracks().some((t) => t.enabled));
   const [localView, setLocalView] = useState(stream);
   const [sharing, setSharing] = useState(false);
+  const [effect, setEffect] = useState('none');
+  const [effFps, setEffFps] = useState(0);
+  const [effErr, setEffErr] = useState('');
   const [cc, setCc] = useState(false);
   const [caps, setCaps] = useState([]);
   const [ccErr, setCcErr] = useState('');
@@ -92,7 +96,7 @@ export default function useMeeting({ name, code, isHost: isHostProp, claim, stre
     st.left = false;
     st.startedAt = st.startedAt || Date.now();
     st.out = stream;
-    st.mk = (v) => new MediaStream([v || stream.getVideoTracks()[0] || blank('video'), stream.getAudioTracks()[0] || blank('audio')]);
+    st.mk = (v) => new MediaStream([v || st.effTrack || stream.getVideoTracks()[0] || blank('video'), stream.getAudioTracks()[0] || blank('audio')]);
     st.done = false;
     st.lang = ccLang;
     st.mic = stream.getAudioTracks().some((t) => t.readyState === 'live');
@@ -397,6 +401,7 @@ export default function useMeeting({ name, code, isHost: isHostProp, claim, stre
     const live = isMic ? st.mic : st.cam;
     try {
       if (live) {
+        if (!isMic && st.effStop) { st.effStop(); st.effStop = null; st.effTrack = null; setEffect('none'); }
         (isMic ? stream.getAudioTracks() : stream.getVideoTracks()).forEach((t) => { t.stop(); stream.removeTrack(t); });
         swapTrack(kind, blank(kind));
         isMic ? (st.mic = false, setMic(false)) : (st.cam = false, setCam(false));
@@ -435,6 +440,25 @@ export default function useMeeting({ name, code, isHost: isHostProp, claim, stre
     return () => { clearTimeout(t); window.removeEventListener('resize', on); window.removeEventListener('orientationchange', on); };
   }, [stream]);
   const react = (e) => { addFloat(e, 'You'); bcast({ t: 'react', e }); };
+  const chooseEffect = async (kind) => {
+    const st = S.current;
+    setEffErr('');
+    if (st.effStop) { st.effStop(); st.effStop = null; st.effTrack = null; }
+    if (kind === 'none') {
+      setEffect('none'); setEffFps(0);
+      if (!st.screen) { swapVideo(stream.getVideoTracks()[0] || blank('video')); setLocalView(stream); }
+      return;
+    }
+    if (!st.cam) { setEffErr('Turn your camera on first.'); return; }
+    setEffect(kind); setEffErr('Loading effect...');
+    try {
+      const src = stream.getVideoTracks()[0];
+      const e = await startEffect(src, kind, setEffFps);
+      st.effStop = e.stop; st.effTrack = e.track;
+      if (!st.screen) { swapVideo(e.track); setLocalView(new MediaStream([e.track])); }
+      setEffErr('');
+    } catch (err) { setEffect('none'); setEffErr('This browser cannot run the effect on this device.'); }
+  };
   const toggleMic = () => toggleDevice('audio');
   const toggleCam = () => toggleDevice('video');
   const sendMessage = (text, reply) => {
@@ -452,8 +476,8 @@ export default function useMeeting({ name, code, isHost: isHostProp, claim, stre
     if (!st.screen) return;
     const tr = st.screen; st.screen = null;
     tr.onended = null; tr.stop();
-    swapVideo(stream.getVideoTracks()[0] || blank('video'));
-    setLocalView(stream); setSharing(false);
+    swapVideo(st.effTrack || stream.getVideoTracks()[0] || blank('video'));
+    setLocalView(st.effTrack ? new MediaStream([st.effTrack]) : stream); setSharing(false);
     bcast({ t: 'share', on: false });
   };
   const startShare = async () => {
@@ -623,5 +647,5 @@ export default function useMeeting({ name, code, isHost: isHostProp, claim, stre
   const moveToRoom = (id, n) => { if (!S.current.isHost) return; const a = { ...S.current.rooms }; if (n) a[id] = n; else delete a[id]; S.current.rooms = a; bcast({ t: 'bo', assign: a }); bump(); };
   const closeRooms = () => { if (!S.current.isHost) return; S.current.rooms = {}; bcast({ t: 'bo', assign: {} }); bump(); };
   const sv = S.current;
-  return { wb: sv.wb, wbAllow: sv.wbAllow, canDraw, wbStroke, wbClear, wbSetAllow, myIdWb: myId, setOnBoard: (f) => { S.current.onBoard = f; }, downloadAttendance, mode: sv.mode, waiting: sv.waiting, isWaiting: sv.isWaiting, canMod, cohosts: sv.cohosts, admit, setMode, setCohost, floats, react, setRoomsMap, moveToRoom, ccStat, ccPeerBad, leaveAsHost, nextHostName: (() => { const id = nextHostId(); return id && remotes[id] ? remotes[id].name || 'Guest' : ''; })(), ask, answerAsk, askUser, reqs: S.current.reqs, ccLang, setCcLang, hands: sv.hands, hand: sv.hand, toggleHand, lowerHand, polls: sv.polls, createPoll, votePoll, closePoll, myId, rooms: sv.rooms, myRoom, canSee, splitRooms, visitRoom, closeRooms, cc, caps, ccErr, toggleCC, sendFile, localView, sharing, startShare, stopShare, remotes, messages, mic, cam, status, endReason, hostId: S.current.hostPeer, isHost: S.current.isHost, toggleMic, toggleCam, sendMessage, actions, endForAll };
+  return { effect, effFps, effErr, chooseEffect, wb: sv.wb, wbAllow: sv.wbAllow, canDraw, wbStroke, wbClear, wbSetAllow, myIdWb: myId, setOnBoard: (f) => { S.current.onBoard = f; }, downloadAttendance, mode: sv.mode, waiting: sv.waiting, isWaiting: sv.isWaiting, canMod, cohosts: sv.cohosts, admit, setMode, setCohost, floats, react, setRoomsMap, moveToRoom, ccStat, ccPeerBad, leaveAsHost, nextHostName: (() => { const id = nextHostId(); return id && remotes[id] ? remotes[id].name || 'Guest' : ''; })(), ask, answerAsk, askUser, reqs: S.current.reqs, ccLang, setCcLang, hands: sv.hands, hand: sv.hand, toggleHand, lowerHand, polls: sv.polls, createPoll, votePoll, closePoll, myId, rooms: sv.rooms, myRoom, canSee, splitRooms, visitRoom, closeRooms, cc, caps, ccErr, toggleCC, sendFile, localView, sharing, startShare, stopShare, remotes, messages, mic, cam, status, endReason, hostId: S.current.hostPeer, isHost: S.current.isHost, toggleMic, toggleCam, sendMessage, actions, endForAll };
 }

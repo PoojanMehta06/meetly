@@ -93,3 +93,4 @@ MIT, see [LICENSE](LICENSE).
 - Scheduling: a Schedule button on the home page builds an invite link and a calendar file (.ics) in your browser, plus an Add to Google Calendar link. Nothing is stored.
 - Attendance: the host can download a CSV (name, joined, left, minutes) from the People panel. Built in the host's browser from live events; nothing is stored on a server.
 - Whiteboard (Board button): shared canvas, 6 colours, pen sizes, eraser, export PNG. The host can allow everyone to draw or keep it view-only, and host or co-hosts can clear. Strokes live only in the call (peer to peer); nothing is stored.
+- Background blur and replacement (desktop only, top-bar menu): MediaPipe selfie segmentation runs on your device. The model and runtime are hosted on this site (public/mp), so no frame leaves your computer. It is switched off on phones to protect battery and smoothness. Turning the camera off resets it.
