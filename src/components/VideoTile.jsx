@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { MicOffIcon, HandIcon } from './Icons.jsx';
 import { hue } from './People.jsx';
 
-export default function VideoTile({ stream, name, muted, isHost, mic = true, cam = true, sharing = false, hand = false, style, cls = '', onAspect, mirror = false }) {
+export default function VideoTile({ stream, name, muted, isHost, mic = true, cam = true, sharing = false, hand = false, style, cls = '', onAspect, mirror = false, pinned = false, onPin }) {
   const ref = useRef();
   const box = useRef();
   const [fit, setFit] = useState('contain');
@@ -53,6 +53,7 @@ export default function VideoTile({ stream, name, muted, isHost, mic = true, cam
     <div ref={box} className={'tile pop-in' + (sharing ? ' sharing' : '') + (hand ? ' hand' : '') + (speaking ? ' speaking' : '') + (cls ? ' ' + cls : '')} style={style}>
       <video ref={ref} autoPlay playsInline muted={muted} style={{ opacity: cam ? 1 : 0, objectFit: sharing ? 'contain' : fit, transform: mirror && !sharing ? 'scaleX(-1)' : undefined }} />
       {!cam && <div className="avatar" style={{ background: hue(name) }}>{(name || '?')[0].toUpperCase()}</div>}
+      {onPin && !sharing && <button className={'pinbtn' + (pinned ? ' on' : '')} onClick={onPin} title={pinned ? 'Unpin' : 'Pin this person'} aria-label={pinned ? 'Unpin' : 'Pin'}><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M16 9V4h1V2H7v2h1v5l-2 3v2h5v7l1 1 1-1v-7h5v-2z" /></svg></button>}
       {hand && <div className="handflag"><HandIcon size={18} /></div>}
       <div className="label">
         {!mic && <MicOffIcon size={14} />}

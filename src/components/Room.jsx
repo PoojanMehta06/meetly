@@ -7,6 +7,7 @@ import Polls from './Polls.jsx';
 import Rooms from './Rooms.jsx';
 import Dock, { Rail } from './Controls.jsx';
 import Brand from './Brand.jsx';
+import ThemeToggle from './ThemeToggle.jsx';
 import { inviteLink } from '../utils.js';
 import { ChatIcon, PeopleIcon, HandIcon, PollIcon, MicIcon } from './Icons.jsx';
 
@@ -85,7 +86,7 @@ export default function Room({ name, code, isHost: isHostProp, claim, stream, on
         <span className="role">{isHost ? 'Host' : 'Member'} - {people} here</span>
         {m.myRoom > 0 && <span className="role">Breakout room {m.myRoom}</span>}
         {m.sharing && <span className="presenting-banner">You are presenting <button className="btn small danger" onClick={m.stopShare}>Stop</button></span>}
-        {m.status === 'connecting' && <span className="muted">Connecting...</span>}</div>
+        {m.status === 'connecting' && <span className="muted">Connecting...</span>}<span style={{ marginLeft: 'auto' }}><ThemeToggle /></span></div>
       <div className="stage">
         <Rail panel={open ? panel : ''} onPanel={choosePanel} pollBadge={openPolls} handsCount={handsCount} chatBadge={unread} roomsBadge={m.myRoom > 0 && !(open && panel === 'rooms') ? 1 : 0} />
         <VideoGrid name={name} isHost={isHost} local={m.localView} mic={m.mic} cam={m.cam} sharing={m.sharing} hand={m.hand} remotes={m.remotes} hostId={m.hostId} hands={m.hands} canSee={m.canSee} />
@@ -100,6 +101,7 @@ export default function Room({ name, code, isHost: isHostProp, claim, stream, on
           </aside>
         )}
       </div>
+      <div className="floaters">{m.floats.map((f) => <span key={f.id} className="floater" style={{ left: f.x + '%' }}>{f.e}<small>{f.who}</small></span>)}</div>
       <div className="snacks" aria-live="polite">
         {toasts.map((t) => <div key={t.id} className="snack slide-up"><span className="snackic">{{ chat: <ChatIcon size={18} />, join: <PeopleIcon size={18} />, leave: <PeopleIcon size={18} />, hand: <HandIcon size={18} />, poll: <PollIcon size={18} />, ask: <MicIcon size={18} /> }[t.icon]}</span><span>{t.text}</span></div>)}
       </div>
@@ -116,7 +118,7 @@ export default function Room({ name, code, isHost: isHostProp, claim, stream, on
           {m.caps.map((c) => <div key={c.name} className="cap"><b>{c.name}:</b> {[...c.finals, c.interim].filter(Boolean).join(' ')}</div>)}
         </div>
       )}
-      <Dock canShare={canShare} onNoShare={() => pop("Screen sharing isn't available on mobile browsers. Use a laptop to present.", 'ask')} mic={m.mic} cam={m.cam} isHost={isHost} sharing={m.sharing} onShare={m.startShare} cc={m.cc} onCC={m.toggleCC}
+      <Dock onReact={m.react} canShare={canShare} onNoShare={() => pop("Screen sharing isn't available on mobile browsers. Use a laptop to present.", 'ask')} mic={m.mic} cam={m.cam} isHost={isHost} sharing={m.sharing} onShare={m.startShare} cc={m.cc} onCC={m.toggleCC}
         hand={m.hand} onHand={m.toggleHand} onMic={m.toggleMic} onCam={m.toggleCam}
         onEnd={() => (isHost ? setConfirmEnd(true) : onExit())} />
       {m.ask && (

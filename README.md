@@ -85,3 +85,6 @@ MIT, see [LICENSE](LICENSE).
 - Live captions now show a status line (starting, listening, hearing you, mic muted, blocked, retrying, unsupported browser, needs https) and tell others when someone's device cannot caption.
 - Screen share: the button is dimmed with a note on browsers without getDisplayMedia (phones). Viewing someone's shared screen works everywhere.
 - Phones and touch devices skip the blur effects over live video to keep calls smooth.
+
+## Ship 8
+- Reactions (emoji float up for everyone), pin/spotlight (local, per viewer; others sit in a strip with their real shapes), light/dark theme toggle (remembered).

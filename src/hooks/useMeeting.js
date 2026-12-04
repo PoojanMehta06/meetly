@@ -24,6 +24,8 @@ export default function useMeeting({ name, code, isHost: isHostProp, claim, stre
   const [ccErr, setCcErr] = useState('');
   const [ccStat, setCcStat] = useState('off'); // off | unsupported | insecure | muted | starting | listening | hearing | blocked | retrying
   const [ccPeerBad, setCcPeerBad] = useState({});
+  const [floats, setFloats] = useState([]);
+  const addFloat = (e, who) => { const id = Math.random().toString(36).slice(2); setFloats((f) => [...f.slice(-14), { id, e, who, x: 8 + Math.random() * 80 }]); setTimeout(() => setFloats((f) => f.filter((x) => x.id !== id)), 3200); };
   const [ccLang, setCcLangState] = useState(() => localStorage.getItem('meetly-cclang') || 'en-IN');
   const [status, setStatus] = useState('connecting'); // connecting | live | ended
   const [endReason, setEndReason] = useState('');
@@ -34,7 +36,7 @@ export default function useMeeting({ name, code, isHost: isHostProp, claim, stre
   const S = useRef({ isHost: isHostProp, hostPeer: peerIdFor(code), peer: null, conns: {}, calls: {}, left: false, mic: true, cam: true, out: stream, screen: null, hands: {}, reqs: {}, hand: false, polls: [], rooms: {} });
   const bump = () => setTick((x) => x + 1);
 
-  const patch = (id, p) => setRemotes((r) => ({ ...r, [id]: { ...(r[id] || {}), ...p } }));
+  const patch = (id, p) => { if (p.name) (S.current.names = S.current.names || {})[id] = p.name; setRemotes((r) => ({ ...r, [id]: { ...(r[id] || {}), ...p } })); };
   const addCap = (who, text, fin) => setCaps((c) => {
     const cur = c.find((x) => x.name === who) || { finals: [] };
     const finals = fin ? [...cur.finals, text].slice(-2) : cur.finals;
@@ -112,6 +114,7 @@ export default function useMeeting({ name, code, isHost: isHostProp, claim, stre
       c.on('open', () => { c.send({ t: 'hi', name, mic: st.mic, cam: st.cam, hand: st.hand, hts: st.handTs }); c.send({ t: 'sync', polls: st.polls, rooms: st.isHost ? st.rooms : undefined }); if (st.screen) c.send({ t: 'share', on: true }); if (st.cc) c.send({ t: 'ccreq', on: true }); });
       c.on('data', (d) => {
         st.seen[c.peer] = Date.now();
+        if (d.t === 'react') { if (typeof d.e === 'string' && d.e.length <= 8) addFloat(d.e, (st.names && st.names[c.peer]) || ''); return; }
         if (d.t === 'ccbad') { setCcPeerBad((o) => ({ ...o, [c.peer]: true })); return; }
         if (d.t === 'hb') { if (d.name) patch(c.peer, { name: d.name, mic: d.mic, cam: d.cam }); return; }
         if (d.t === 'bye') { if (c.peer !== st.hostPeer) dropPeer(c.peer); return; }
@@ -386,6 +389,7 @@ export default function useMeeting({ name, code, isHost: isHostProp, claim, stre
     window.addEventListener('resize', on); window.addEventListener('orientationchange', on);
     return () => { clearTimeout(t); window.removeEventListener('resize', on); window.removeEventListener('orientationchange', on); };
   }, [stream]);
+  const react = (e) => { addFloat(e, 'You'); bcast({ t: 'react', e }); };
   const toggleMic = () => toggleDevice('audio');
   const toggleCam = () => toggleDevice('video');
   const sendMessage = (text) => {
@@ -527,5 +531,5 @@ export default function useMeeting({ name, code, isHost: isHostProp, claim, stre
   const moveToRoom = (id, n) => { if (!S.current.isHost) return; const a = { ...S.current.rooms }; if (n) a[id] = n; else delete a[id]; S.current.rooms = a; bcast({ t: 'bo', assign: a }); bump(); };
   const closeRooms = () => { if (!S.current.isHost) return; S.current.rooms = {}; bcast({ t: 'bo', assign: {} }); bump(); };
   const sv = S.current;
-  return { setRoomsMap, moveToRoom, ccStat, ccPeerBad, leaveAsHost, nextHostName: (() => { const id = nextHostId(); return id && remotes[id] ? remotes[id].name || 'Guest' : ''; })(), ask, answerAsk, askUser, reqs: S.current.reqs, ccLang, setCcLang, hands: sv.hands, hand: sv.hand, toggleHand, lowerHand, polls: sv.polls, createPoll, votePoll, closePoll, myId, rooms: sv.rooms, myRoom, canSee, splitRooms, visitRoom, closeRooms, cc, caps, ccErr, toggleCC, sendFile, localView, sharing, startShare, stopShare, remotes, messages, mic, cam, status, endReason, hostId: S.current.hostPeer, isHost: S.current.isHost, toggleMic, toggleCam, sendMessage, actions, endForAll };
+  return { floats, react, setRoomsMap, moveToRoom, ccStat, ccPeerBad, leaveAsHost, nextHostName: (() => { const id = nextHostId(); return id && remotes[id] ? remotes[id].name || 'Guest' : ''; })(), ask, answerAsk, askUser, reqs: S.current.reqs, ccLang, setCcLang, hands: sv.hands, hand: sv.hand, toggleHand, lowerHand, polls: sv.polls, createPoll, votePoll, closePoll, myId, rooms: sv.rooms, myRoom, canSee, splitRooms, visitRoom, closeRooms, cc, caps, ccErr, toggleCC, sendFile, localView, sharing, startShare, stopShare, remotes, messages, mic, cam, status, endReason, hostId: S.current.hostPeer, isHost: S.current.isHost, toggleMic, toggleCam, sendMessage, actions, endForAll };
 }

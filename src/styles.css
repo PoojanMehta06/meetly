@@ -218,3 +218,42 @@ input:focus,select:focus{border-color:var(--primary);box-shadow:0 0 0 1px var(--
  .tile .label{background:rgba(14,19,18,.72)}
  .tile.pop-in{animation:none}
 }
+
+.pinbtn{position:absolute;top:8px;left:8px;z-index:5;width:30px;height:30px;border-radius:50%;background:rgba(14,19,18,.6);color:#fff;display:flex;align-items:center;justify-content:center;opacity:0;transition:opacity .2s}
+.tile:hover .pinbtn,.pinbtn.on{opacity:1}.pinbtn.on{background:var(--primary);color:var(--on-primary)}
+@media (pointer:coarse){.pinbtn{opacity:.85;width:28px;height:28px}}
+.tile.pinned::after{content:'';position:absolute;inset:0;border-radius:inherit;box-shadow:inset 0 0 0 2px var(--primary);pointer-events:none;z-index:4}
+.tile.pinned{grid-column:auto}
+@media (max-width:760px){.grid.has-pin>.tile.pinned{grid-column:1/-1!important;grid-row:span 2!important;order:-1}}
+.reacttray{position:absolute;bottom:76px;left:50%;transform:translateX(-50%);display:flex;gap:4px;background:var(--sc-highest);padding:6px 8px;border-radius:28px;box-shadow:var(--e3);z-index:10}
+.reacttray button{background:transparent;font-size:24px;width:44px;height:44px;border-radius:50%;line-height:1}
+.floaters{position:fixed;inset:0;pointer-events:none;overflow:hidden;z-index:50}
+.floater{position:absolute;bottom:90px;font-size:38px;display:flex;flex-direction:column;align-items:center;animation:floatup 3.1s ease-out forwards}
+.floater small{font-size:11px;background:rgba(14,19,18,.7);color:#fff;border-radius:8px;padding:0 6px;line-height:16px}
+@keyframes floatup{0%{transform:translateY(0) scale(.6);opacity:0}15%{opacity:1;transform:translateY(-40px) scale(1)}100%{transform:translateY(-55vh) scale(1.1);opacity:0}}
+.round{font-size:22px}
+@media (max-width:760px){.dock{gap:4px;padding:8px 8px}.round{width:42px;height:42px}.round.end{width:56px}}
+.themebtn{width:36px;height:36px;border-radius:50%;background:var(--sc-high);color:var(--on-surface);display:flex;align-items:center;justify-content:center}
+.themebtn.floating{position:fixed;top:12px;right:14px;z-index:40}
+.tile .label,.tile .label *{color:#fff}
+.pinbtn,.handflag{color:#fff}
+:root[data-theme=light]{
+ --surface:#f3faf9;--sc-low:#ecf4f3;--sc:#e5eeed;--sc-high:#dce6e5;--sc-highest:#d3dedd;
+ --on-surface:#151d1c;--on-var:#3d4948;--outline:#6c7978;--outline-var:#bccbc9;
+ --primary:#00696a;--on-primary:#fff;--primary-c:#a0f0ef;--on-primary-c:#002020;
+ --tert:#9a6a00;--on-tert:#fff;--danger:#c0392b;
+ --glass:rgba(255,255,255,.66);--glass-border:rgba(0,0,0,.09);--glass-hi:rgba(255,255,255,.5);
+ --e1:0 1px 2px rgba(0,0,0,.15),0 1px 3px 1px rgba(0,0,0,.08);--e3:0 4px 8px 3px rgba(0,0,0,.1),0 1px 3px rgba(0,0,0,.18);
+ color-scheme:light}
+:root[data-theme=light] body{background-image:none}
+:root[data-theme=light] .round.off{background:#ffdad6;color:#93000a}
+:root[data-theme=light] .snack{background:#2b3332;color:#eef5f3}
+:root[data-theme=light] .tile{background:#c9d3d2}
+
+.pinlayout{flex:1;min-height:0;display:flex;gap:8px;align-items:center;justify-content:center}
+.pinlayout.v{flex-direction:column}
+.pinbig{display:flex;align-items:center;justify-content:center;flex:none}
+.pinstrip{display:flex;flex-direction:column;flex-wrap:wrap;gap:8px;align-items:center;justify-content:center;align-content:center}
+.pinstrip.v{flex-direction:row}
+.pinlayout .tile{flex:none}
+.brand,.brand span{color:var(--on-surface)}

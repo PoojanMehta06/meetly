@@ -30,17 +30,18 @@ export default function VideoGrid({ name, isHost, local, mic, cam, sharing, hand
   const [sz, setSz] = useState({ W: 800, H: 600 });
   const [page, setPage] = useState(0);
   const touch = useRef(null);
+  const [pin, setPin] = useState(null);
   const [aspects, setAspects] = useState({});
   const setAsp = (k, v) => setAspects((o) => (Math.abs((o[k] || 0) - v) < 0.01 ? o : { ...o, [k]: v }));
   useEffect(() => {
     const b = box.current; if (!b) return;
     const f = () => setSz({ W: b.clientWidth, H: b.clientHeight });
     f(); const ro = new ResizeObserver(f); ro.observe(b); return () => ro.disconnect();
-  }, [anyShare]);
+  }, [anyShare, pin]);
 
   const tiles = [
-    { id: 'me', el: (k, cls, st) => <VideoTile key={k} cls={cls} style={st} onAspect={(v) => setAsp(k, v)} mirror stream={local} name={name + ' (You)'} muted isHost={isHost} mic={mic} cam={sharing ? true : cam} sharing={sharing} hand={hand} /> },
-    ...vis.map(([id, r]) => ({ id, el: (k, cls, st) => <VideoTile key={k} cls={cls} style={st} onAspect={(v) => setAsp(k, v)} stream={r.stream} name={r.name || 'Guest'} isHost={id === hostId} mic={r.mic !== false} cam={r.sharing ? true : r.cam !== false} sharing={!!r.sharing} hand={!!hands[id]} /> })),
+    { id: 'me', el: (k, cls, st) => <VideoTile key={k} cls={cls} style={st} onAspect={(v) => setAsp(k, v)} pinned={pin === k} onPin={() => setPin(pin === k ? null : k)} mirror stream={local} name={name + ' (You)'} muted isHost={isHost} mic={mic} cam={sharing ? true : cam} sharing={sharing} hand={hand} /> },
+    ...vis.map(([id, r]) => ({ id, el: (k, cls, st) => <VideoTile key={k} cls={cls} style={st} onAspect={(v) => setAsp(k, v)} pinned={pin === k} onPin={() => setPin(pin === k ? null : k)} stream={r.stream} name={r.name || 'Guest'} isHost={id === hostId} mic={r.mic !== false} cam={r.sharing ? true : r.cam !== false} sharing={!!r.sharing} hand={!!hands[id]} /> })),
   ];
 
   if (anyShare && n > 1) {
@@ -56,6 +57,26 @@ export default function VideoGrid({ name, isHost, local, mic, cam, sharing, hand
     );
   }
 
+  const pinId = !anyShare && n > 1 && pin && tiles.some((t) => t.id === pin) ? pin : null;
+  if (pinId) {
+    const ph = sz.W < 560 && sz.H > sz.W;
+    const ordered = [tiles.find((t) => t.id === pinId), ...tiles.filter((t) => t.id !== pinId)];
+    const dflt0 = ph ? 3 / 4 : 16 / 9;
+    const as = ordered.map((t) => Math.min(2, Math.max(0.5, aspects[t.id] || dflt0)));
+    const bigBox = ph ? { W: sz.W, H: sz.H * 0.62 } : { W: sz.W * 0.74, H: sz.H };
+    const stripBox = ph ? { W: sz.W, H: sz.H * 0.38 - GAP } : { W: sz.W * 0.26 - GAP, H: sz.H };
+    const bs = pack([as[0]], bigBox.W, bigBox.H)[0];
+    const ss = pack(as.slice(1), stripBox.W, stripBox.H);
+    const sty0 = (s) => ({ width: s.w, height: s.h, flex: 'none' });
+    return (
+      <div className="gridwrap" ref={box}>
+        <div className={'pinlayout' + (ph ? ' v' : '')}>
+          <div className="pinbig">{ordered[0].el(ordered[0].id, 'pinned', sty0(bs))}</div>
+          <div className={'pinstrip' + (ph ? ' v' : '')}>{ordered.slice(1).map((t, i) => t.el(t.id, '', sty0(ss[i])))}</div>
+        </div>
+      </div>
+    );
+  }
   const phone = sz.W < 560 && sz.H > sz.W;
   const per = phone ? 6 : 12;
   const pages = Math.max(1, Math.ceil(n / per));
