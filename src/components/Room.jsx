@@ -77,7 +77,7 @@ export default function Room({ name, code, isHost: isHostProp, claim, stream, on
     try { await navigator.clipboard.writeText(inviteLink(code)); } catch { window.prompt && window.prompt('Copy this link', inviteLink(code)); }
     setCopied(true); setTimeout(() => setCopied(false), 1800);
   };
-  const choosePanel = (p) => { if (open && panel === p) closePanel(); else { setPanel(p); setOpen(true); setClosing(false); } };
+  const choosePanel = (p) => { if (open && panel === p) closePanel(); else { setPanel(p); setOpen(true); setClosing(false); if (p === 'board' && isHost) m.wbOpen(); } };
   useEffect(() => { if (!open) return undefined; const k = (e) => { if (e.key === 'Escape') closePanel(); }; window.addEventListener('keydown', k); return () => window.removeEventListener('keydown', k); }, [open, closing]);
   const end = () => { m.endForAll(); setTimeout(onExit, 300); };
   const leaveHost = () => { if (m.leaveAsHost()) setTimeout(onExit, 600); else end(); };
@@ -123,6 +123,10 @@ export default function Room({ name, code, isHost: isHostProp, claim, stream, on
     });
     [...s.hands].forEach((id) => { if (!(id in m.hands)) s.hands.delete(id); });
   }, [Object.keys(m.hands).join(',')]);
+  const wbPingSeen = useRef(0);
+  useEffect(() => {
+    if (m.wbOpenPing > wbPingSeen.current) { wbPingSeen.current = m.wbOpenPing; if (!isHost) { setPanel('board'); setOpen(true); setClosing(false); } }
+  }, [m.wbOpenPing]);
   useEffect(() => {
     const s = seen.current;
     m.polls.forEach((p) => { if (!s.polls.has(p.id)) { s.polls.add(p.id); if (!isHost) pop('New poll: ' + p.q, 'poll'); } });

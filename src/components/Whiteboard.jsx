@@ -49,6 +49,7 @@ export default function Whiteboard({ strokes, canDraw, isHost, canMod, allow, on
         {COLORS.map((c) => <button key={c} className={'swatch' + (!eraser && color === c ? ' on' : '')} style={{ background: c }} aria-label={'Colour ' + c} onClick={() => { setColor(c); setEraser(false); }} />)}
         <button className={'btn small' + (eraser ? ' primary' : '')} onClick={() => setEraser((v) => !v)}>Eraser</button>
         <select value={size} onChange={(e) => setSize(+e.target.value)} aria-label="Pen size"><option value={2}>Thin</option><option value={4}>Medium</option><option value={8}>Thick</option><option value={14}>Marker</option></select>
+        <span className="wbbreak" aria-hidden="true" />
         <span className="sp" />
         {isHost && <label className="allow"><input type="checkbox" checked={allow} onChange={(e) => onAllow(e.target.checked)} /> Everyone can draw</label>}
         {canMod && <button className="btn small danger" onClick={onClear}>Clear</button>}

@@ -21,7 +21,7 @@ export default function Home({ onStart, initialError }) {
       <main className="home">
         <div className="hero slide-up">
           <h1>Video meetings for classes and teams</h1>
-          <p>Start a meeting, share the link, and everyone joins from the browser. No sign-up. Includes hand raise, polls, screen sharing and live captions.</p>
+          <p>Start a meeting, share the link, and everyone joins from the browser. No sign-up. Includes hand raise, polls, screen sharing and a whiteboard.</p>
           <div className="actions">
             <button className="btn primary big" onClick={() => onStart(makeCode(), true)}>New meeting</button>
             <button className="btn" onClick={() => setSched(true)}>Schedule</button>

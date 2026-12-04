@@ -213,6 +213,7 @@ export default function useMeeting({ name, code, isHost: isHostProp, claim, stre
             if (st.onBoard) st.onBoard(c.peer);
           }
         }
+        else if (d.t === 'wbopen') { if (c.peer === st.hostPeer || st.cohosts.has(c.peer)) { st.wbOpenPing = (st.wbOpenPing || 0) + 1; bump(); } }
         else if (d.t === 'wbclear') { if (c.peer === st.hostPeer || st.cohosts.has(c.peer)) { st.wb = []; st.wbPts = 0; bump(); } }
         else if (d.t === 'wballow') { if (c.peer === st.hostPeer) { st.wbAllow = !!d.on; bump(); } }
         else if (d.t === 'wait') { if (c.peer === hostId || c.peer === st.hostPeer) { st.isWaiting = true; bump(); } }
@@ -604,6 +605,7 @@ export default function useMeeting({ name, code, isHost: isHostProp, claim, stre
     bcast({ t: 'wbs', id: sk.id, c: sk.c, w: sk.w, er: sk.er, pts }); bump();
   };
   const wbClear = () => { const st = S.current; if (!(st.isHost || st.cohosts.has(myId))) return; st.wb = []; st.wbPts = 0; bcast({ t: 'wbclear' }); bump(); };
+  const wbOpen = () => { const st = S.current; if (!(st.isHost || st.cohosts.has(myId))) return; bcast({ t: 'wbopen' }); };
   const wbSetAllow = (on) => { const st = S.current; if (!st.isHost) return; st.wbAllow = on; bcast({ t: 'wballow', on }); bump(); };
   const endForAll = () => { bcast({ t: 'end' }); };
   const st0 = S.current;
@@ -659,5 +661,5 @@ export default function useMeeting({ name, code, isHost: isHostProp, claim, stre
   const moveToRoom = (id, n) => { if (!S.current.isHost) return; const a = { ...S.current.rooms }; if (n) a[id] = n; else delete a[id]; S.current.rooms = a; bcast({ t: 'bo', assign: a }); bump(); };
   const closeRooms = () => { if (!S.current.isHost) return; S.current.rooms = {}; bcast({ t: 'bo', assign: {} }); bump(); };
   const sv = S.current;
-  return { netQ, effect, effFps, effErr, chooseEffect, wb: sv.wb, wbAllow: sv.wbAllow, canDraw, wbStroke, wbClear, wbSetAllow, myIdWb: myId, setOnBoard: (f) => { S.current.onBoard = f; }, downloadAttendance, mode: sv.mode, waiting: sv.waiting, isWaiting: sv.isWaiting, canMod, cohosts: sv.cohosts, admit, setMode, setCohost, floats, react, setRoomsMap, moveToRoom, leaveAsHost, nextHostName: (() => { const id = nextHostId(); return id && remotes[id] ? remotes[id].name || 'Guest' : ''; })(), ask, answerAsk, askUser, reqs: S.current.reqs, hands: sv.hands, hand: sv.hand, toggleHand, lowerHand, polls: sv.polls, createPoll, votePoll, closePoll, myId, rooms: sv.rooms, myRoom, canSee, splitRooms, visitRoom, closeRooms, sendFile, localView, sharing, startShare, stopShare, remotes, messages, mic, cam, status, endReason, hostId: S.current.hostPeer, isHost: S.current.isHost, toggleMic, toggleCam, sendMessage, actions, endForAll };
+  return { netQ, effect, effFps, effErr, chooseEffect, wb: sv.wb, wbAllow: sv.wbAllow, canDraw, wbOpen, wbOpenPing: sv.wbOpenPing || 0, wbStroke, wbClear, wbSetAllow, myIdWb: myId, setOnBoard: (f) => { S.current.onBoard = f; }, downloadAttendance, mode: sv.mode, waiting: sv.waiting, isWaiting: sv.isWaiting, canMod, cohosts: sv.cohosts, admit, setMode, setCohost, floats, react, setRoomsMap, moveToRoom, leaveAsHost, nextHostName: (() => { const id = nextHostId(); return id && remotes[id] ? remotes[id].name || 'Guest' : ''; })(), ask, answerAsk, askUser, reqs: S.current.reqs, hands: sv.hands, hand: sv.hand, toggleHand, lowerHand, polls: sv.polls, createPoll, votePoll, closePoll, myId, rooms: sv.rooms, myRoom, canSee, splitRooms, visitRoom, closeRooms, sendFile, localView, sharing, startShare, stopShare, remotes, messages, mic, cam, status, endReason, hostId: S.current.hostPeer, isHost: S.current.isHost, toggleMic, toggleCam, sendMessage, actions, endForAll };
 }
