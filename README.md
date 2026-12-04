@@ -92,3 +92,4 @@ MIT, see [LICENSE](LICENSE).
 - Host controls: **waiting room** (host admits or denies each newcomer), **meeting lock** (nobody new can join), **co-hosts** (host can promote a member; co-hosts can mute, turn cameras off, remove and admit). All app-level, with no server enforcing them.
 - Scheduling: a Schedule button on the home page builds an invite link and a calendar file (.ics) in your browser, plus an Add to Google Calendar link. Nothing is stored.
 - Attendance: the host can download a CSV (name, joined, left, minutes) from the People panel. Built in the host's browser from live events; nothing is stored on a server.
+- Whiteboard (Board button): shared canvas, 6 colours, pen sizes, eraser, export PNG. The host can allow everyone to draw or keep it view-only, and host or co-hosts can clear. Strokes live only in the call (peer to peer); nothing is stored.

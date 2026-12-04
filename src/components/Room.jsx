@@ -5,13 +5,14 @@ import Chat from './Chat.jsx';
 import People from './People.jsx';
 import Polls from './Polls.jsx';
 import Rooms from './Rooms.jsx';
+import Whiteboard from './Whiteboard.jsx';
 import Dock, { Rail } from './Controls.jsx';
 import Brand from './Brand.jsx';
 import ThemeToggle from './ThemeToggle.jsx';
 import { inviteLink } from '../utils.js';
 import { ChatIcon, PeopleIcon, HandIcon, PollIcon, MicIcon } from './Icons.jsx';
 
-const TITLES = { chat: 'Chat', people: 'People', polls: 'Polls', rooms: 'Breakout rooms' };
+const TITLES = { chat: 'Chat', people: 'People', polls: 'Polls', rooms: 'Breakout rooms', board: 'Whiteboard' };
 const LANGS = [['en-IN', 'English (India)'], ['hi-IN', 'Hindi'], ['gu-IN', 'Gujarati'], ['en-US', 'English (US)']];
 
 export default function Room({ name, code, isHost: isHostProp, claim, stream, onExit }) {
@@ -100,7 +101,8 @@ export default function Room({ name, code, isHost: isHostProp, claim, stream, on
       <div className="stage">
         <Rail panel={open ? panel : ''} onPanel={choosePanel} pollBadge={openPolls} handsCount={handsCount} chatBadge={unread} roomsBadge={m.myRoom > 0 && !(open && panel === 'rooms') ? 1 : 0} />
         <VideoGrid name={name} isHost={isHost} local={m.localView} mic={m.mic} cam={m.cam} sharing={m.sharing} hand={m.hand} remotes={m.remotes} hostId={m.hostId} hands={m.hands} canSee={m.canSee} />
-        {open && (
+        {open && panel === 'board' && <Whiteboard strokes={m.wb} canDraw={m.canDraw()} isHost={isHost} canMod={m.canMod} allow={m.wbAllow} onStroke={m.wbStroke} onClear={m.wbClear} onAllow={m.wbSetAllow} />}
+        {open && panel !== 'board' && (
           <aside className="side slide-in-right">
             <div className="sidehead">{TITLES[panel]}{panel === 'people' ? ` (${people})` : ''}
               <button className="linkbtn" onClick={() => setOpen(false)}>Close</button></div>

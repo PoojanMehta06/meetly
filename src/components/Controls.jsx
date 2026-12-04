@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { MicIcon, MicOffIcon, VideoIcon, VideoOffIcon, PresentIcon, ChatIcon, PeopleIcon, EndIcon, HandIcon, PollIcon, RoomsIcon } from './Icons.jsx';
+import { MicIcon, MicOffIcon, VideoIcon, VideoOffIcon, PresentIcon, ChatIcon, PeopleIcon, EndIcon, HandIcon, PollIcon, RoomsIcon, BoardIcon } from './Icons.jsx';
 
 // Left rail = class tools. Floating dock = call controls.
 export function Rail({ panel, onPanel, pollBadge, handsCount, chatBadge = 0, roomsBadge = 0 }) {
@@ -14,6 +14,7 @@ export function Rail({ panel, onPanel, pollBadge, handsCount, chatBadge = 0, roo
       {t('chat', 'Chat', ChatIcon, chatBadge)}
       {t('polls', 'Polls', PollIcon, pollBadge)}
       {t('rooms', 'Rooms', RoomsIcon, roomsBadge)}
+      {t('board', 'Board', BoardIcon, 0)}
     </nav>
   );
 }
