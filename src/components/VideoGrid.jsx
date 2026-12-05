@@ -93,9 +93,9 @@ export default function VideoGrid({ name, isHost, local, mic, cam, sharing, hand
     <div className="gridwrap" ref={box}
       onTouchStart={(e) => { touch.current = e.touches[0].clientX; }}
       onTouchEnd={(e) => { if (touch.current == null) return; const dx = e.changedTouches[0].clientX - touch.current; touch.current = null; if (Math.abs(dx) > 50) go(dx < 0 ? 1 : -1); }}>
-      <div className={'grid fit flow' + (pip ? ' pipmode' : '')}>
+      <div className={'grid fit flow' + (pip ? ' pipwrapgrid' : '')}>
         {pip
-          ? [tiles[1].el(tiles[1].id, '', sty(0)), tiles[0].el(tiles[0].id, 'pip', { aspectRatio: String(Math.min(2, Math.max(0.5, aspects[tiles[0].id] || dflt))) })]
+          ? [<div key="pipwrap" className="pipwrap" style={sty(0)}>{tiles[1].el(tiles[1].id, '', { width: '100%', height: '100%' })}{tiles[0].el(tiles[0].id, 'pip', { aspectRatio: String(Math.min(2, Math.max(0.5, aspects[tiles[0].id] || dflt))) })}</div>]
           : slice.map((t, i) => t.el(t.id, '', sty(i)))}
       </div>
       {pages > 1 && (

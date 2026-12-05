@@ -402,3 +402,11 @@ body{touch-action:manipulation}
 .setchild{margin-left:14px;padding-left:12px;border-left:2px solid var(--outline-var)}
 .setchild .srow{padding:8px 0}.setchild .srow+.srow{border-top:0}
 .setnote{display:block;margin-top:4px}.setfoot{margin:14px 0 0}
+
+/* 1:1 phone call: the self tile lives inside the main tile's box with an equal inset */
+.pipwrap{position:relative;flex:none}
+.pipwrap>.tile{border-radius:16px}
+.pipwrap>.tile.pip{position:absolute;right:12px;bottom:12px;left:auto;top:auto;width:28%!important;max-width:120px;height:auto!important;z-index:6;border-radius:12px;box-shadow:0 6px 18px rgba(0,0,0,.45)}
+.pipwrap>.tile.pip .label{display:none}
+.pipwrap>.tile.pip .pinbtn{top:4px;left:4px;width:22px;height:22px}
+.pipwrap>.tile:not(.pip) .pinbtn{top:10px;left:10px}
