@@ -59,6 +59,7 @@ MIT, see [LICENSE](LICENSE).
 
 ## Look and video (ship 3)
 - Material 3 tonal dark theme with frosted-glass panels (dock, sidebars, dialogs). Solid fallback where backdrop-filter is missing or reduced transparency is on; lighter blur on phones.
+- Smooth open/close animations: docked panels slide in and out, dropdowns drop in, centred dialogs fade and scale. All off when the device asks for reduced motion.
 - Video is never cropped: tiles use full-frame (object-fit: contain), no forced aspect ratio. Phones in portrait request a portrait camera frame (720x1280), laptops 1280x720.
 
 ## Ship 4
