@@ -67,7 +67,7 @@ export default function useMeeting({ name, code, isHost: isHostProp, claim, stre
     const st = S.current;
     const n = 1 + Object.keys(st.conns).length;
     const sharingNow = !!st.screen;
-    const cam = n <= 2 ? { br: 1500000, scale: 1, fps: 30 } : n <= 4 ? { br: 900000, scale: 1, fps: 30 } : n <= 6 ? { br: 600000, scale: 1.5, fps: 30 } : n <= 9 ? { br: 350000, scale: 2, fps: 24 } : { br: 220000, scale: 2.5, fps: 20 };
+    const cam = n <= 2 ? { br: 2500000, scale: 1, fps: 30 } : n <= 4 ? { br: 1200000, scale: 1.25, fps: 30 } : n <= 6 ? { br: 700000, scale: 1.5, fps: 30 } : n <= 9 ? { br: 380000, scale: 2, fps: 24 } : { br: 220000, scale: 2.5, fps: 20 };
     const scr = n <= 2 ? 2500000 : n <= 4 ? 1800000 : n <= 6 ? 1200000 : 800000;
     st.ql = st.ql || {};
     Object.entries(st.calls).forEach(([pid, call]) => {
@@ -78,6 +78,14 @@ export default function useMeeting({ name, code, isHost: isHostProp, claim, stre
         if (!snd.track) return;
         if (snd.track.kind === 'audio') {
           try { snd.track.contentHint = 'speech'; } catch {}
+          // Cap Opus: full quality on healthy links, leaner on degraded ones. DTX/FEC flags
+          // need SDP rewriting through PeerJS, which is too invasive; the cap is the safe lever.
+          try {
+            const p = snd.getParameters();
+            if (!p.encodings || !p.encodings.length) p.encodings = [{}];
+            p.encodings[0].maxBitrate = lv >= 2 ? 32000 : 48000;
+            snd.setParameters(p).catch(() => {});
+          } catch {}
           return;
         }
         try {

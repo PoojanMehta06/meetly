@@ -18,7 +18,7 @@ export default function Lobby({ code, isHost, claim, onJoin, onBack }) {
   // the preview starts straight away; otherwise the person taps "Allow camera and mic" (a real gesture) first.
   const [stage, setStage] = useState('ask'); // ask | ready | denied
   const acquire = async () => {
-    const aud = { echoCancellation: true, noiseSuppression: true, autoGainControl: true };
+    const aud = { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: { ideal: 1 }, sampleRate: { ideal: 48000 } };
     let s = null;
     try { s = await navigator.mediaDevices.getUserMedia({ video: videoConstraints(), audio: aud }); } catch {}
     if (!s) {

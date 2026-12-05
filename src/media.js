@@ -2,13 +2,15 @@
 export const videoConstraints = () => {
   // Natural camera mode: only a width hint, no height or aspect ratio, so the browser never crops or zooms the sensor feed.
   const phone = window.matchMedia('(pointer: coarse)').matches && Math.min(window.innerWidth, window.innerHeight) < 820;
-  return phone ? { facingMode: 'user', width: { ideal: 1280 }, frameRate: { ideal: 30 } } : { width: { ideal: 1280 }, frameRate: { ideal: 30 } };
+  // Laptops ask for 1080p where the camera and bandwidth allow; the sender ladder scales it down
+  // as the call grows. Phones stay at 720p to save battery and uplink.
+  return phone ? { facingMode: 'user', width: { ideal: 1280 }, frameRate: { ideal: 30 } } : { width: { ideal: 1920 }, frameRate: { ideal: 30 } };
 };
 
 // Get one fresh track from the device. Used to turn the camera or mic back on after it was released.
 export async function getTrack(kind) {
   const s = await navigator.mediaDevices.getUserMedia(kind === 'audio'
-    ? { audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } }
+    ? { audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: { ideal: 1 }, sampleRate: { ideal: 48000 } } }
     : { video: videoConstraints() });
   const t = s.getTracks()[0];
   return t;

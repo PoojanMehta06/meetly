@@ -13,7 +13,7 @@ A Google Meet style video meeting app built with React, Vite and WebRTC (PeerJS)
 - Full mesh video and audio, up to 12 people.
 - Roles: the creator is the Host, everyone else is a Member.
 - Host handover: the host can leave and the next member becomes host; the code keeps working. The creator reopens the link in the same browser to take host back.
-- Video quality: 720p/30fps camera, per-call bitrate caps that step down as the call grows (1.5 Mbps for 1:1 down to about 220 kbps at 10+ people), sharp screen share (1080p, detail hint).
+- Video quality: up to 1080p/30fps on laptops (720p on phones), per-call bitrate caps that step down as the call grows (2.5 Mbps for 1:1 down to about 220 kbps at 10+ people), sharp screen share (detail hint). Audio: mono 48 kHz Opus capped at 48 kbps (32 kbps on weak links) with echo cancellation, noise suppression and gain control. Every link also self-tunes from its own RTT and packet loss.
 - Host controls: mute, turn camera off, remove, end meeting for all. The host can also ask a member to unmute or turn the camera on. The member gets Accept or Decline, nothing is forced.
 - Class mode: raise hand (people with a raised hand are listed first, the host can lower hands) and polls (host launches, everyone votes, live results, host closes).
 - Screen sharing, shown as a large tile.
