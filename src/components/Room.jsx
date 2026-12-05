@@ -12,6 +12,7 @@ import Dock, { Rail } from './Controls.jsx';
 import Brand from './Brand.jsx';
 import SettingsButton from './SettingsButton.jsx';
 import { loadPrefs } from '../settings.js';
+import { startPipCompositor, watchSpeaking } from '../pipCanvas.js';
 import { inviteLink } from '../utils.js';
 import { isApp, isAndroidBrowser, APK_LIVE } from '../native.js';
 import { ChatIcon, PeopleIcon, HandIcon, PollIcon, MicIcon } from './Icons.jsx';
@@ -36,9 +37,24 @@ export default function Room({ name, code, isHost: isHostProp, claim, stream, on
   // Picture-in-Picture: a floating mini-call window. Document PiP (recent Chrome/Edge desktop) shows live tiles
   // for everyone; elsewhere it falls back to the browser's single-video PiP. The media-session handler below lets
   // Chrome open it automatically when the tab goes to the background, where the browser allows that.
+  const [autoPip, setAutoPip] = useState(() => loadPrefs().autoPip); // this meeting only
+  const autoPipRef = useRef(autoPip); autoPipRef.current = autoPip;
   const [pipWin, setPipWin] = useState(null);
+  const [pipSpk, setPipSpk] = useState(() => new Set());
+  const [pipVideo, setPipVideo] = useState(false);
+  const comp = useRef(null);
+  const tilesRef = useRef(() => []);
+  tilesRef.current = () => [{ id: 'me', stream: m.localView, name, cam: m.cam, mic: m.mic, you: true }, ...Object.entries(m.remotes).map(([id, r]) => ({ id, stream: r.stream, name: r.name || 'Guest', cam: r.cam !== false, mic: r.mic !== false }))];
+  const hasDocPip = typeof window !== 'undefined' && !!(window.documentPictureInPicture && window.documentPictureInPicture.requestWindow);
+  useEffect(() => { if (!pipWin) return undefined; return watchSpeaking(() => tilesRef.current(), setPipSpk); }, [pipWin]);
+  const ensureComp = () => { if (!comp.current) comp.current = startPipCompositor(() => tilesRef.current()); return comp.current; };
+  const dropComp = () => { if (comp.current) { comp.current.stop(); comp.current = null; } setPipVideo(false); };
+  useEffect(() => () => { if (comp.current) comp.current.stop(); }, []);
+  // Prepare the canvas video ahead of time on browsers that auto-enter PiP from the media session (no user tap at that moment).
+  useEffect(() => { if (!hasDocPip && autoPip && document.pictureInPictureEnabled) { ensureComp(); return () => dropComp(); } return undefined; }, [autoPip]);
   const openPip = async () => {
     if (pipWin) { try { pipWin.close(); } catch {} setPipWin(null); return; }
+    if (document.pictureInPictureElement) { try { await document.exitPictureInPicture(); } catch {} if (!(autoPipRef.current && !hasDocPip)) dropComp(); return; }
     try {
       if (window.documentPictureInPicture && window.documentPictureInPicture.requestWindow) {
         const w = await window.documentPictureInPicture.requestWindow({ width: 380, height: 260 });
@@ -54,16 +70,18 @@ export default function Room({ name, code, isHost: isHostProp, claim, stream, on
         setPipWin(w);
         w.addEventListener('pagehide', () => setPipWin(null));
       } else {
-        const v = [...document.querySelectorAll('video')].find((x) => x.srcObject && x.readyState > 1 && !x.paused);
-        if (v && v.requestPictureInPicture) await v.requestPictureInPicture();
+        // Android Chrome / Safari: float one canvas that holds every tile (fitted, with speaker ring and "You").
+        const c = ensureComp(); await c.ready;
+        if (c.video.requestPictureInPicture) {
+          await c.video.requestPictureInPicture();
+          c.video.addEventListener('leavepictureinpicture', () => { if (!(autoPipRef.current && !hasDocPip)) dropComp(); }, { once: true });
+        }
       }
     } catch {}
   };
   const canPip = typeof window !== 'undefined' && !!((window.documentPictureInPicture && window.documentPictureInPicture.requestWindow) || document.pictureInPictureEnabled);
 
   // Keep the call usable in the background: lock-screen / notification controls and auto Picture-in-Picture where the browser has them.
-  const [autoPip, setAutoPip] = useState(() => loadPrefs().autoPip); // this meeting only
-  const autoPipRef = useRef(autoPip); autoPipRef.current = autoPip;
   const ctl = useRef({});
   useEffect(() => { if (m.shareDenied) pop('The host declined your screen share.', 'ask'); }, [m.shareDenied]); ctl.current = { mic: m.toggleMic, cam: m.toggleCam, leave: () => setConfirmEnd(true), pip: openPip };
   useEffect(() => {
@@ -184,8 +202,8 @@ export default function Room({ name, code, isHost: isHostProp, claim, stream, on
       </div>
       {pipWin && createPortal(
         <div className="pipgrid">
-          <PipTile stream={m.localView} name={name + ' (You)'} mic={m.mic} cam={m.cam} mirror />
-          {Object.entries(m.remotes).map(([id, r]) => <PipTile key={id} stream={r.stream} name={r.name || 'Guest'} mic={r.mic !== false} cam={r.cam !== false} />)}
+          <PipTile stream={m.localView} name="You" mic={m.mic} cam={m.cam} mirror speaking={pipSpk.has('me')} />
+          {Object.entries(m.remotes).map(([id, r]) => <PipTile key={id} stream={r.stream} name={r.name || 'Guest'} mic={r.mic !== false} cam={r.cam !== false} speaking={pipSpk.has(id)} />)}
         </div>,
         pipWin.document.body
       )}
@@ -218,14 +236,14 @@ export default function Room({ name, code, isHost: isHostProp, claim, stream, on
 }
 
 // One live tile inside the Picture-in-Picture window. Clones the stream, so the main grid is untouched.
-function PipTile({ stream, name, mic, cam, mirror = false }) {
+function PipTile({ stream, name, mic, cam, mirror = false, speaking = false }) {
   const r = useRef();
   useEffect(() => {
     const v = r.current;
     if (v) { v.srcObject = stream || null; if (stream) v.play().catch(() => {}); }
   }, [stream]);
   return (
-    <div className="piptile">
+    <div className={'piptile' + (speaking ? ' spk' : '')}>
       <video ref={r} autoPlay playsInline muted style={{ opacity: cam ? 1 : 0, transform: mirror ? 'scaleX(-1)' : undefined }} />
       {!cam && <div className="pipavatar">{((name || '?')[0] || '?').toUpperCase()}</div>}
       <span className="piplabel">{mic ? '' : '\u{1F507} '}{name}</span>

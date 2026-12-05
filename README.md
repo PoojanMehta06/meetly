@@ -105,6 +105,11 @@ The gear in the header opens Settings (it replaces the old theme toggle; the lig
 - Defaults are saved on the device. Changing a setting inside a meeting applies to that meeting only.
 - Host rules are enforced in the app by the participants' browsers. There is no server, so they stop normal use but are not tamper-proof.
 
+## Mini call window (Picture-in-Picture)
+- Desktop Chrome/Edge: a live Document PiP window with every tile (fitted, speaker ring, "You").
+- Android Chrome and others: all tiles are drawn on one canvas and floated with the browser's video PiP (fitted, never cropped, teal ring on the active speaker, your tile says "You"). The call keeps running while it floats.
+- Browser limit: Android video PiP shows only play/pause plus the media-session controls the browser chooses (mic, camera, hang up where supported). Fully custom buttons are only possible in the native app.
+
 ## Install as an app (PWA)
 Meetly is an installable web app (manifest, icons, service worker, safe-area aware, standalone display).
 - **Android / Chrome:** an **Install** button appears on the home page (or use the browser menu, Install app).

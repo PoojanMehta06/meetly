@@ -370,7 +370,9 @@ body{touch-action:manipulation}
 .pipbody{margin:0;background:#0e1514;font-family:Manrope,system-ui,sans-serif}
 .pipgrid{display:flex;flex-wrap:wrap;gap:6px;padding:6px;min-height:100vh;box-sizing:border-box;align-content:center;justify-content:center}
 .piptile{position:relative;flex:1 1 42%;min-width:110px;max-height:46vh;aspect-ratio:4/3;border-radius:10px;overflow:hidden;background:#000}
-.piptile video{width:100%;height:100%;object-fit:cover;display:block}
+.piptile video{width:100%;height:100%;object-fit:contain;background:#05080a;display:block}
+.piptile.spk{box-shadow:inset 0 0 0 3px #6fd3cc}
+.piptile.spk::after{content:'';position:absolute;inset:0;border-radius:10px;box-shadow:inset 0 0 0 3px #6fd3cc;pointer-events:none}
 .pipavatar{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:34px;color:#e8e4da;background:#1d2a28}
 .piplabel{position:absolute;left:6px;bottom:4px;font-size:11px;color:#fff;text-shadow:0 1px 2px #000;max-width:90%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 /* Lobby permission step: compact card sized to its content */
