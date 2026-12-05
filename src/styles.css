@@ -450,3 +450,15 @@ body{touch-action:manipulation}
 @media (min-width:761px) and (max-width:900px){.lobby{flex-direction:column;gap:20px;max-width:560px;align-items:stretch}.lobby .preview,.lobby .preview.perm{flex:none;width:auto;max-width:100%}.lobby .joinbox{flex:none;width:auto}}
 /* Home on tablets: keep the headline column left of the illustration */
 @media (min-width:761px) and (max-width:1100px){.hero{max-width:calc(50vw - clamp(24px,8vw,120px) - 12px)}.hero h1{font-size:34px;line-height:42px}.art{left:52%}}
+
+/* Docked side panel (wide screens): the grid re-fits into the space left over, nothing overlaps the video */
+@media (min-width:761px){
+  .dockwrap{display:contents}
+  .side.docked{width:360px;max-width:40vw;flex:none;align-self:stretch;height:auto;min-height:0;position:relative;animation:dockin .22s ease both}
+  .side.docked.bigdock{width:min(760px,56vw);max-width:none}
+  .side.docked .boardwrap{position:static;flex:1;min-height:0;padding:14px 12px 12px;animation:none}
+  .side.docked .boardcv{width:100%}
+  .stage>.gridwrap{min-width:0}
+}
+@keyframes dockin{from{opacity:0;transform:translate3d(16px,0,0)}to{opacity:1;transform:none}}
+@media (prefers-reduced-motion:reduce){.side.docked{animation:none}}

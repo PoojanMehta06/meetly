@@ -111,6 +111,11 @@ There is no PiP button. The mini window opens by itself when you leave the tab o
 - Android Chrome: all tiles are drawn on one canvas and floated as video PiP. Chrome only allows auto-enter under its own rules (it must offer the media-session "enter picture-in-picture" action, which Meetly registers). If Chrome declines, the call simply continues in the background.
 - iOS suspends a backgrounded page. Fully custom PiP buttons and guaranteed auto-enter need the native app.
 
+## Layout by screen size (automatic, no reload)
+- 761px and wider (laptop, tablet, unfolded foldable): Chat, People, Polls and Rooms dock beside the video grid like Google Meet. The grid re-fits into the remaining space, so tiles never sit under the panel. The whiteboard docks from 1000px up and opens as a centred sheet on narrower tablets so it stays usable.
+- 760px and narrower (phones, folded cover screens): panels stay a centred sheet.
+- It follows the screen live (rotate, resize, fold or unfold) with media queries and ResizeObserver, no fold API needed.
+
 ## Install as an app (PWA)
 Meetly is an installable web app (manifest, icons, service worker, safe-area aware, standalone display).
 - **Android / Chrome:** an **Install** button appears on the home page (or use the browser menu, Install app).

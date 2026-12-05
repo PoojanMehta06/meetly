@@ -38,6 +38,11 @@ export default function Room({ name, code, isHost: isHostProp, claim, stream, on
   // Picture-in-Picture: a floating mini-call window. Document PiP (recent Chrome/Edge desktop) shows live tiles
   // for everyone; elsewhere it falls back to the browser's single-video PiP. The media-session handler below lets
   // Chrome open it automatically when the tab goes to the background, where the browser allows that.
+  // Wide screens (tablet, laptop, unfolded foldable) dock the panel beside the video grid; phones keep the centred sheet. Follows live resize and fold changes.
+  const [dock, setDock] = useState(() => typeof window !== 'undefined' && window.matchMedia('(min-width: 761px)').matches);
+  useEffect(() => { const mq = window.matchMedia('(min-width: 761px)'); const f = () => setDock(mq.matches); mq.addEventListener('change', f); return () => mq.removeEventListener('change', f); }, []);
+  const [dockWide, setDockWide] = useState(() => typeof window !== 'undefined' && window.matchMedia('(min-width: 1000px)').matches);
+  useEffect(() => { const mq = window.matchMedia('(min-width: 1000px)'); const f = () => setDockWide(mq.matches); mq.addEventListener('change', f); return () => mq.removeEventListener('change', f); }, []);
   const [pipWin, setPipWin] = useState(null);
   const [pipSpk, setPipSpk] = useState(() => new Set());
   const [pipVideo, setPipVideo] = useState(false);
@@ -108,6 +113,8 @@ export default function Room({ name, code, isHost: isHostProp, claim, stream, on
   useEffect(() => { if (!open) return undefined; const k = (e) => { if (e.key === 'Escape') closePanel(); }; window.addEventListener('keydown', k); return () => window.removeEventListener('keydown', k); }, [open, closing]);
   const end = () => { m.endForAll(); setTimeout(onExit, 300); };
   const leaveHost = () => { if (m.leaveAsHost()) setTimeout(onExit, 600); else end(); };
+  // The whiteboard needs room: docked from 1000px up, a centred sheet on narrower tablets and foldables.
+  const docked = dock && (panel !== 'board' || dockWide);
   const people = 1 + Object.keys(m.remotes).length;
   const openPolls = m.polls.filter((p) => p.open && p.votes[m.myId || 'me'] === undefined).length;
   const handsCount = Object.keys(m.hands).length;
@@ -188,8 +195,8 @@ export default function Room({ name, code, isHost: isHostProp, claim, stream, on
         <Rail panel={open ? panel : ''} onPanel={choosePanel} pollBadge={openPolls} handsCount={handsCount} chatBadge={unread} roomsBadge={m.myRoom > 0 && !(open && panel === 'rooms') ? 1 : 0} />
         <VideoGrid name={name} isHost={isHost} local={m.localView} mic={m.mic} cam={m.cam} sharing={m.sharing} hand={m.hand} remotes={m.remotes} hostId={m.hostId} hands={m.hands} canSee={m.canSee} netQ={m.netQ} />
         {open && (
-          <div className={'sheetwrap' + (closing ? ' out' : '')} onMouseDown={(e) => { if (e.target === e.currentTarget) closePanel(); }}>
-          <aside className={'side sheet' + (panel === 'board' ? ' wide' : '')} role="dialog" aria-modal="true" aria-label={TITLES[panel]}>
+          <div className={docked ? 'dockwrap' : 'sheetwrap' + (closing ? ' out' : '')} onMouseDown={(e) => { if (!docked && e.target === e.currentTarget) closePanel(); }}>
+          <aside className={docked ? 'side docked' + (panel === 'board' ? ' bigdock' : '') : 'side sheet' + (panel === 'board' ? ' wide' : '')} role="dialog" aria-modal={docked ? undefined : 'true'} aria-label={TITLES[panel]}>
             <div className="sidehead">{TITLES[panel]}{panel === 'people' ? ` (${people})` : ''}
               <button className="linkbtn" onClick={closePanel}>Close</button></div>
             {panel === 'board' && <Whiteboard strokes={m.wb} canDraw={m.canDraw()} isHost={isHost} canMod={m.canMod} allow={m.wbAllow} onStroke={m.wbStroke} onClear={m.wbClear} onAllow={m.wbSetAllow} who={(id) => (id === 'me' ? 'You' : (m.remotes[id] && m.remotes[id].name) || 'Guest')} />}
