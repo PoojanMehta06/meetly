@@ -106,9 +106,11 @@ The gear in the header opens Settings (it replaces the old theme toggle; the lig
 - Defaults are saved on the device. Changing a setting inside a meeting applies to that meeting only.
 - Host rules are enforced in the app by the participants' browsers. There is no server, so they stop normal use but are not tamper-proof.
 
+- Whiteboard toolbar: Pen and Eraser are explicit toggle buttons (tapping a colour also re-selects the pen), plus Undo, which removes only your own most recent stroke and syncs that removal to everyone.
+
 ## Mini call window (Picture-in-Picture)
 There is no PiP button. The mini window opens by itself when you leave the tab or app, and closing it never ends the call (audio keeps running; a silent keep-alive holds the page awake).
-- Desktop Chrome/Edge: live Document PiP with every tile (fitted, speaker ring, "You").
+- Desktop Chrome/Edge: live Document PiP with every tile (fitted, speaker ring, "You"). The window carries its own inline styles plus the app stylesheet, so it always opens styled.
 - Android Chrome: all tiles are drawn on one canvas and floated as video PiP. Chrome only allows auto-enter under its own rules (it must offer the media-session "enter picture-in-picture" action, which Meetly registers). If Chrome declines, the call simply continues in the background.
 - iOS suspends a backgrounded page. Fully custom PiP buttons and guaranteed auto-enter need the native app.
 
