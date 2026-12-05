@@ -81,7 +81,7 @@ MIT, see [LICENSE](LICENSE).
 
 ## Ship 7
 - Breakout rooms: Automatic (random even split) or Manual (host picks a room per person), and the host can move people between rooms while they run.
-- Screen share: the button is dimmed with a note on browsers without getDisplayMedia (phones). Viewing someone's shared screen works everywhere.
+- Screen share works on desktop Chrome, Edge, Firefox and Safari (macOS): capture constraints fall back automatically where a browser rejects them, and real failures (capture busy, blocked, no track) show a clear message instead of failing silently. Android Chrome and iPad/iPhone Safari genuinely cannot capture the screen, so the button is dimmed there with a note naming the limitation. Viewing someone's shared screen works everywhere.
 - Phones and touch devices skip the blur effects over live video to keep calls smooth.
 
 ## Ship 8

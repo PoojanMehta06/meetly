@@ -15,7 +15,7 @@ import SettingsButton from './SettingsButton.jsx';
 import { loadPrefs } from '../settings.js';
 import { startPipCompositor, watchSpeaking } from '../pipCanvas.js';
 import { inviteLink } from '../utils.js';
-import { isApp, isAndroidBrowser, APK_LIVE } from '../native.js';
+import { isApp, noShareReason } from '../native.js';
 import { ChatIcon, PeopleIcon, HandIcon, PollIcon, MicIcon } from './Icons.jsx';
 
 const PHONE = typeof window !== 'undefined' && window.matchMedia('(pointer: coarse)').matches && Math.min(window.screen.width, window.screen.height) < 820;
@@ -219,7 +219,7 @@ export default function Room({ name, code, isHost: isHostProp, claim, stream, on
         </div>,
         pipWin.document.body
       )}
-      <Dock onReact={m.react} canShare={canShare} onNoShare={() => pop(isAndroidBrowser() && APK_LIVE ? 'Install the Android app to share your screen.' : "Screen sharing isn't available on mobile browsers. Use a laptop to present.", 'ask')} mic={m.mic} cam={m.cam} isHost={isHost} sharing={m.sharing} onShare={async () => { const r = await m.requestShare(); if (typeof r === 'string') pop(r, 'ask'); }} 
+      <Dock onReact={m.react} canShare={canShare} onNoShare={() => pop(noShareReason(), 'ask')} mic={m.mic} cam={m.cam} isHost={isHost} sharing={m.sharing} onShare={async () => { const r = await m.requestShare(); if (typeof r === 'string') pop(r, 'ask'); }} 
         hand={m.hand} onHand={m.toggleHand} onMic={m.toggleMic} onCam={m.toggleCam}
         onEnd={() => (isHost ? setConfirmEnd(true) : onExit())} />
       {Object.entries(m.shareReqs).map(([id, n]) => (

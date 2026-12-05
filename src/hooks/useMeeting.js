@@ -516,13 +516,18 @@ export default function useMeeting({ name, code, isHost: isHostProp, claim, stre
     const st = S.current;
     if (st.screen) return stopShare();
     const nativeShare = isApp();
-    if (!nativeShare && !navigator.mediaDevices.getDisplayMedia) { alert('Screen sharing is not supported in this browser.'); return; }
+    if (!nativeShare && !(navigator.mediaDevices && navigator.mediaDevices.getDisplayMedia)) return 'Screen sharing is not supported in this browser.';
     try {
       let tr;
       if (nativeShare) { const n = await startNativeShare(() => stopShare()); tr = n.track; st.nativeStop = n.stop; }
       else {
-        const d = await navigator.mediaDevices.getDisplayMedia({ video: { frameRate: { ideal: 15, max: 30 }, width: { max: 1920 }, height: { max: 1080 } }, audio: false });
-        tr = d.getVideoTracks()[0];
+        // Firefox and Safari reject width/height/frameRate constraints on display capture
+        // (OverconstrainedError), so ask plainly first and only add limits where accepted.
+        let d;
+        try { d = await navigator.mediaDevices.getDisplayMedia({ video: { frameRate: { ideal: 15, max: 30 } }, audio: false }); }
+        catch (e) { if (e && e.name === 'OverconstrainedError') d = await navigator.mediaDevices.getDisplayMedia({ video: true, audio: false }); else throw e; }
+        tr = d && d.getVideoTracks()[0];
+        if (!tr) { d && d.getTracks().forEach((t) => t.stop()); return 'The browser did not provide a screen video track.'; }
       }
       try { tr.contentHint = 'detail'; } catch {}
       st.screen = tr;
@@ -531,7 +536,15 @@ export default function useMeeting({ name, code, isHost: isHostProp, claim, stre
       setLocalView(new MediaStream([tr])); setSharing(true);
       bcast({ t: 'share', on: true });
       tr.onended = () => stopShare();
-    } catch (e) { /* user cancelled */ }
+    } catch (e) {
+      // NotAllowedError = the picker was cancelled or the browser blocked capture; stay quiet
+      // on a plain cancel, explain anything else.
+      if (!e || e.name === 'NotAllowedError' || e.name === 'AbortError') return;
+      if (e.name === 'NotFoundError') return 'No screen or window was available to share.';
+      if (e.name === 'NotReadableError') return 'The screen could not be captured. Close other apps using the screen and try again.';
+      if (e.name === 'SecurityError') return 'Screen sharing is blocked here. It needs the Meetly site open directly over HTTPS.';
+      return 'Screen sharing failed: ' + (e && e.message ? e.message : 'unknown error');
+    }
   };
   // Presenting policy: returns a short message when sharing is not allowed or needs approval, otherwise starts/stops the share.
   const requestShare = async () => {

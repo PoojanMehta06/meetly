@@ -1,6 +1,17 @@
 // Bridge to the Android app (Capacitor wrapper). All of this is a no-op in a normal browser.
 export const isApp = () => typeof window !== 'undefined' && !!window.Capacitor && typeof window.Capacitor.isNativePlatform === 'function' && window.Capacitor.isNativePlatform();
 export const isAndroidBrowser = () => !isApp() && /Android/i.test(navigator.userAgent);
+// iPad, iPhone or iPod in a normal browser (iPadOS can report as a Mac with touch).
+export const isAppleMobileBrowser = () => !isApp() && (/iPad|iPhone|iPod/i.test(navigator.userAgent) || (/Macintosh/i.test(navigator.userAgent) && typeof navigator !== 'undefined' && navigator.maxTouchPoints > 1));
+// Why this browser cannot share, for the share button's not-available message.
+export const noShareReason = () => {
+  if (isAndroidBrowser()) return APK_LIVE ? 'Install the Android app to share your screen.' : "Chrome on Android can't capture the screen. Present from a laptop browser (Chrome, Edge, Firefox or Safari).";
+  if (isAppleMobileBrowser()) {
+    const dev = /iPhone|iPod/i.test(navigator.userAgent) ? 'iPhone' : 'iPad';
+    return `Safari on ${dev} can't capture the screen. Present from a laptop browser (Chrome, Edge, Firefox or Safari).`;
+  }
+  return "This browser can't share the screen. Present from Chrome, Edge, Firefox or Safari on a laptop.";
+};
 export const isInAppBrowser = () => !isApp() && /FBAN|FBAV|Instagram|WhatsApp|Snapchat|TikTok|LinkedInApp|Twitter/i.test(navigator.userAgent || '');
 export const APK_URL = 'https://github.com/PoojanMehta06/meetly/releases/latest/download/Meetly.apk';
 // Flip to true when the GitHub Release APK is published; until then Android browsers are not offered the APK (link would 404).
