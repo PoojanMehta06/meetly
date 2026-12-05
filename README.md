@@ -106,7 +106,7 @@ The gear in the header opens Settings (it replaces the old theme toggle; the lig
 - Defaults are saved on the device. Changing a setting inside a meeting applies to that meeting only.
 - Host rules are enforced in the app by the participants' browsers. There is no server, so they stop normal use but are not tamper-proof.
 
-- Whiteboard toolbar: Pen and Eraser are explicit toggle buttons (tapping a colour also re-selects the pen), plus Undo, which removes only your own most recent stroke and syncs that removal to everyone.
+- Whiteboard toolbar: Pen and Eraser are explicit toggle buttons (tapping a colour also re-selects the pen), plus undo/redo arrows that remove or restore only your own most recent stroke, synced to everyone.
 
 ## Mini call window (Picture-in-Picture)
 There is no PiP button. The mini window opens by itself when you leave the tab or app, and closing it never ends the call (audio keeps running; a silent keep-alive holds the page awake).
