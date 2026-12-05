@@ -3,31 +3,22 @@
 // and your own tile says "You". The canvas becomes a normal video, which the browser can float with PiP.
 // A worker timer keeps drawing while the page is in the background (animation frames stop there).
 
-const ctxAudio = () => { const A = window.AudioContext || window.webkitAudioContext; return A ? new A() : null; };
+import { levelOf, peak } from './audioLevel.js';
 
 // Calls onChange(set of ids currently speaking) a few times per second.
 export function watchSpeaking(getTiles, onChange) {
-  const ac = ctxAudio(); const nodes = new Map(); let last = ''; let dead = false;
+  let last = ''; let dead = false;
   const tick = () => {
     if (dead) return;
-    const tiles = getTiles(); const live = new Set(); const out = [];
-    tiles.forEach((t) => {
-      const s = t.stream; if (!s || !s.getAudioTracks().length) return;
-      live.add(t.id);
-      let n = nodes.get(t.id);
-      if (!n || n.s !== s) {
-        try { const src = ac.createMediaStreamSource(new MediaStream(s.getAudioTracks())); const an = ac.createAnalyser(); an.fftSize = 512; src.connect(an); n = { s, an, buf: new Uint8Array(an.fftSize) }; nodes.set(t.id, n); } catch { return; }
-      }
-      n.an.getByteTimeDomainData(n.buf);
-      let sum = 0; for (let i = 0; i < n.buf.length; i++) { const v = (n.buf[i] - 128) / 128; sum += v * v; }
-      if (Math.sqrt(sum / n.buf.length) > 0.03 && t.mic !== false) out.push(t.id);
+    const out = [];
+    getTiles().forEach((t) => {
+      const s = t.stream; const tr = s && s.getAudioTracks()[0]; const n = levelOf(tr); if (!n) return;
+      if (peak(n) > 14 && t.mic !== false) out.push(t.id);
     });
-    [...nodes.keys()].forEach((k) => { if (!live.has(k)) nodes.delete(k); });
     const key = out.join(','); if (key !== last) { last = key; onChange(new Set(out)); }
   };
-  if (!ac) return () => {};
   const iv = setInterval(tick, 250);
-  return () => { dead = true; clearInterval(iv); try { ac.close(); } catch {} };
+  return () => { dead = true; clearInterval(iv); };
 }
 
 export function startPipCompositor(getTiles) {
