@@ -10,7 +10,8 @@ import { BACKGROUNDS } from '../effects.js';
 import Whiteboard from './Whiteboard.jsx';
 import Dock, { Rail } from './Controls.jsx';
 import Brand from './Brand.jsx';
-import ThemeToggle from './ThemeToggle.jsx';
+import SettingsButton from './SettingsButton.jsx';
+import { loadPrefs } from '../settings.js';
 import { inviteLink } from '../utils.js';
 import { isApp, isAndroidBrowser, APK_LIVE } from '../native.js';
 import { ChatIcon, PeopleIcon, HandIcon, PollIcon, MicIcon } from './Icons.jsx';
@@ -61,7 +62,10 @@ export default function Room({ name, code, isHost: isHostProp, claim, stream, on
   const canPip = typeof window !== 'undefined' && !!((window.documentPictureInPicture && window.documentPictureInPicture.requestWindow) || document.pictureInPictureEnabled);
 
   // Keep the call usable in the background: lock-screen / notification controls and auto Picture-in-Picture where the browser has them.
-  const ctl = useRef({}); ctl.current = { mic: m.toggleMic, cam: m.toggleCam, leave: () => setConfirmEnd(true), pip: openPip };
+  const [autoPip, setAutoPip] = useState(() => loadPrefs().autoPip); // this meeting only
+  const autoPipRef = useRef(autoPip); autoPipRef.current = autoPip;
+  const ctl = useRef({});
+  useEffect(() => { if (m.shareDenied) pop('The host declined your screen share.', 'ask'); }, [m.shareDenied]); ctl.current = { mic: m.toggleMic, cam: m.toggleCam, leave: () => setConfirmEnd(true), pip: openPip };
   useEffect(() => {
     const ms = navigator.mediaSession; if (!ms) return undefined;
     const set = (a, f) => { try { ms.setActionHandler(a, f); } catch {} };
@@ -69,9 +73,9 @@ export default function Room({ name, code, isHost: isHostProp, claim, stream, on
     set('togglemicrophone', () => ctl.current.mic());
     set('togglecamera', () => ctl.current.cam());
     set('hangup', () => ctl.current.leave());
-    set('enterpictureinpicture', () => ctl.current.pip());
+    if (autoPipRef.current) set('enterpictureinpicture', () => ctl.current.pip());
     return () => { ['togglemicrophone', 'togglecamera', 'hangup', 'enterpictureinpicture'].forEach((x) => set(x, null)); try { ms.metadata = null; ms.playbackState = 'none'; } catch {} };
-  }, [code]);
+  }, [code, autoPip]);
 
   const copy = async () => {
     try { await navigator.clipboard.writeText(inviteLink(code)); } catch { window.prompt && window.prompt('Copy this link', inviteLink(code)); }
@@ -156,7 +160,7 @@ export default function Room({ name, code, isHost: isHostProp, claim, stream, on
         {m.sharing && <span className="presenting-banner">You are presenting <button className="btn small danger" onClick={m.stopShare}>Stop</button></span>}
         {m.status === 'connecting' && <span className="muted">Connecting...</span>}{!PHONE && m.cam && <select className="fxsel" value={m.effect} aria-label="Background effect" onChange={(e) => m.chooseEffect(e.target.value)}><option value="none">Background: none</option>{Object.entries(BACKGROUNDS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select>}
         {m.effErr && <span className="muted">{m.effErr}</span>}{m.effect !== 'none' && !m.effErr && m.effFps > 0 && <span className="muted">{m.effFps} fps</span>}
-        <span style={{ marginLeft: 'auto' }}><ThemeToggle /></span></div>
+        <span style={{ marginLeft: 'auto' }}><SettingsButton live={{ isHost, hs: m.hs, setHs: m.setHs, autoPip, setAutoPip }} /></span></div>
       <div className="stage">
         <Rail panel={open ? panel : ''} onPanel={choosePanel} pollBadge={openPolls} handsCount={handsCount} chatBadge={unread} roomsBadge={m.myRoom > 0 && !(open && panel === 'rooms') ? 1 : 0} />
         <VideoGrid name={name} isHost={isHost} local={m.localView} mic={m.mic} cam={m.cam} sharing={m.sharing} hand={m.hand} remotes={m.remotes} hostId={m.hostId} hands={m.hands} canSee={m.canSee} netQ={m.netQ} />
@@ -166,8 +170,8 @@ export default function Room({ name, code, isHost: isHostProp, claim, stream, on
             <div className="sidehead">{TITLES[panel]}{panel === 'people' ? ` (${people})` : ''}
               <button className="linkbtn" onClick={closePanel}>Close</button></div>
             {panel === 'board' && <Whiteboard strokes={m.wb} canDraw={m.canDraw()} isHost={isHost} canMod={m.canMod} allow={m.wbAllow} onStroke={m.wbStroke} onClear={m.wbClear} onAllow={m.wbSetAllow} />}
-            {panel === 'chat' && <Chat messages={m.messages} onSend={m.sendMessage} onFile={m.sendFile} />}
-            {panel === 'people' && <People onAttend={m.downloadAttendance} myId={m.myId} canMod={m.canMod} cohosts={m.cohosts} onCohost={m.setCohost} mode={m.mode} onMode={m.setMode} waiting={m.waiting} onAdmit={m.admit} name={name} isHost={isHost} remotes={m.remotes} hostId={m.hostId} mic={m.mic} cam={m.cam} actions={m.actions} hands={m.hands} onLower={m.lowerHand} reqs={m.reqs} onAsk={m.askUser} />}
+            {panel === 'chat' && (m.canChat() ? <Chat messages={m.messages} onSend={m.sendMessage} onFile={m.sendFile} /> : <div className="note" style={{ margin: 16 }}>The host turned chat off for this meeting.</div>)}
+            {panel === 'people' && <People onAttend={m.downloadAttendance} myId={m.myId} canMod={m.canMod} cohosts={m.cohosts} onCohost={m.setCohost} mode={m.mode} onMode={m.setMode} waiting={m.waiting} onAdmit={m.admit} name={name} isHost={isHost} remotes={m.remotes} hostId={m.hostId} mic={m.mic} cam={m.cam} actions={m.actions} hands={m.hands} onLower={m.lowerHand} reqs={m.reqs} onAsk={m.askUser} can={m.can} hs={m.hs} />}
             {panel === 'polls' && <Polls polls={m.polls} isHost={isHost} myId={m.myId} onCreate={m.createPoll} onVote={m.votePoll} onClose={m.closePoll} />}
             {panel === 'rooms' && <Rooms isHost={isHost} rooms={m.rooms} myRoom={m.myRoom} people={people} hostId={m.hostId} remotes={m.remotes} onSplit={m.splitRooms} onAssign={m.setRoomsMap} onMove={m.moveToRoom} onVisit={m.visitRoom} onClose={m.closeRooms} />}
           </aside>
@@ -185,16 +189,20 @@ export default function Room({ name, code, isHost: isHostProp, claim, stream, on
         </div>,
         pipWin.document.body
       )}
-      <Dock onReact={m.react} canShare={canShare} onNoShare={() => pop(isAndroidBrowser() && APK_LIVE ? 'Install the Android app to share your screen.' : "Screen sharing isn't available on mobile browsers. Use a laptop to present.", 'ask')} mic={m.mic} cam={m.cam} isHost={isHost} sharing={m.sharing} onShare={m.startShare} pip={pipWin != null} canPip={canPip} onPip={openPip}
+      <Dock onReact={m.react} canShare={canShare} onNoShare={() => pop(isAndroidBrowser() && APK_LIVE ? 'Install the Android app to share your screen.' : "Screen sharing isn't available on mobile browsers. Use a laptop to present.", 'ask')} mic={m.mic} cam={m.cam} isHost={isHost} sharing={m.sharing} onShare={async () => { const r = await m.requestShare(); if (typeof r === 'string') pop(r, 'ask'); }} pip={pipWin != null} canPip={canPip} onPip={openPip}
         hand={m.hand} onHand={m.toggleHand} onMic={m.toggleMic} onCam={m.toggleCam}
         onEnd={() => (isHost ? setConfirmEnd(true) : onExit())} />
-      {m.ask && (
-        <div className="askbar slide-up" role="alert">
-          <span>The host asks you to {m.ask.kind === 'mic' ? 'unmute your mic' : 'turn on your camera'}.</span>
-          <button className="btn primary small" onClick={() => m.answerAsk(true)}>Accept</button>
-          <button className="btn small" onClick={() => m.answerAsk(false)}>Decline</button>
+      {Object.entries(m.shareReqs).map(([id, n]) => (
+        <div className="askbar slide-up" role="alert" key={id}>
+          <span>{n} wants to share their screen.</span>
+          <button className="btn primary small" onClick={() => m.answerShareReq(id, true)}>Allow</button>
+          <button className="btn small" onClick={() => m.answerShareReq(id, false)}>Decline</button>
         </div>
+      ))}
+      {m.shareGrant && !m.sharing && (
+        <div className="askbar slide-up" role="alert"><span>You can present now.</span><button className="btn primary small" onClick={async () => { const r = await m.startGrantedShare(); if (typeof r === 'string') pop(r, 'ask'); }}>Share screen</button></div>
       )}
+      {m.micLocked && <div className="askbar slide-up" role="status"><span>The host muted you. Raise a hand to ask to speak.</span><button className="btn small" onClick={m.toggleHand}>{m.hand ? 'Hand raised' : 'Raise hand'}</button></div>}
       {confirmEnd && (
         <div className="overlay fade-in"><div className="card slide-up">
           <h2>Leave or end?</h2>

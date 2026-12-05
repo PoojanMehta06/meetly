@@ -98,6 +98,13 @@ MIT, see [LICENSE](LICENSE).
 - Sounds: a soft chime when a hand goes up or down. No other UI sounds.
 - Transparent bare-figure icons (favicon, PWA, Apple touch). Android adaptive icons keep a background layer by design (the system masks them).
 
+## Settings
+The gear in the header opens Settings (it replaces the old theme toggle; the light/dark switch now lives inside it).
+- **For me**: theme, display name, join with mic on, join with camera on, auto mini call window (Picture-in-Picture). Saved on this device only (localStorage, no account).
+- **Host controls** (host only): who can present, participants can unmute themselves, participants can chat, waiting room, approve screen-share requests, lock once started, allow co-hosts with per-feature toggles (mute, camera off, remove, admit, approve screen share).
+- Defaults are saved on the device. Changing a setting inside a meeting applies to that meeting only.
+- Host rules are enforced in the app by the participants' browsers. There is no server, so they stop normal use but are not tamper-proof.
+
 ## Install as an app (PWA)
 Meetly is an installable web app (manifest, icons, service worker, safe-area aware, standalone display).
 - **Android / Chrome:** an **Install** button appears on the home page (or use the browser menu, Install app).

@@ -1,5 +1,6 @@
 import { getTrack, videoConstraints } from '../media.js';
 import { useEffect, useRef, useState } from 'react';
+import { loadPrefs } from '../settings.js';
 import Brand from './Brand.jsx';
 import { MicIcon, MicOffIcon, VideoIcon, VideoOffIcon } from './Icons.jsx';
 
@@ -28,6 +29,10 @@ export default function Lobby({ code, isHost, claim, onJoin, onBack }) {
       }
     }
     if (!s) { setStage('denied'); return; }
+    // Saved defaults: join with mic / camera off if that is what the person chose in Settings.
+    const pf = loadPrefs();
+    if (!pf.joinMic) { s.getAudioTracks().forEach((t) => { t.stop(); s.removeTrack(t); }); setMic(false); }
+    if (!pf.joinCam) { s.getVideoTracks().forEach((t) => { t.stop(); s.removeTrack(t); }); setCam(false); }
     sref.current = s; setStream(s); setStage('ready');
   };
   useEffect(() => {
