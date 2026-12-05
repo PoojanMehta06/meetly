@@ -196,7 +196,7 @@ export default function Room({ name, code, isHost: isHostProp, claim, stream, on
         <VideoGrid name={name} isHost={isHost} local={m.localView} mic={m.mic} cam={m.cam} sharing={m.sharing} hand={m.hand} remotes={m.remotes} hostId={m.hostId} hands={m.hands} canSee={m.canSee} netQ={m.netQ} />
         {open && (
           <div className={docked ? 'dockwrap' : 'sheetwrap' + (closing ? ' out' : '')} onMouseDown={(e) => { if (!docked && e.target === e.currentTarget) closePanel(); }}>
-          <aside className={docked ? 'side docked' + (panel === 'board' ? ' bigdock' : '') : 'side sheet' + (panel === 'board' ? ' wide' : '')} role="dialog" aria-modal={docked ? undefined : 'true'} aria-label={TITLES[panel]}>
+          <aside className={docked ? 'side docked' + (closing ? ' out' : '') + (panel === 'board' ? ' bigdock' : '') : 'side sheet' + (panel === 'board' ? ' wide' : '')} role="dialog" aria-modal={docked ? undefined : 'true'} aria-label={TITLES[panel]}>
             <div className="sidehead">{TITLES[panel]}{panel === 'people' ? ` (${people})` : ''}
               <button className="linkbtn" onClick={closePanel}>Close</button></div>
             {panel === 'board' && <Whiteboard strokes={m.wb} canDraw={m.canDraw()} isHost={isHost} canMod={m.canMod} allow={m.wbAllow} onStroke={m.wbStroke} onClear={m.wbClear} onAllow={m.wbSetAllow} who={(id) => (id === 'me' ? 'You' : (m.remotes[id] && m.remotes[id].name) || 'Guest')} />}

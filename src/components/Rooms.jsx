@@ -24,7 +24,7 @@ export default function Rooms({ isHost, rooms, myRoom, people, hostId, remotes =
           <div className="row" style={{ justifyContent: 'flex-start', gap: 8 }}>
             <button className={'btn small' + (mode === 'auto' ? ' primary' : '')} onClick={() => setMode('auto')}>Automatic</button>
             <button className={'btn small' + (mode === 'manual' ? ' primary' : '')} onClick={() => setMode('manual')}>Manual</button>
-            <Select label="Number of rooms" value={n} onChange={setN} options={[2, 3, 4, 5, 6].map((x) => ({ value: x, label: x + ' rooms' }))} />
+            <Select className="small" label="Number of rooms" value={n} onChange={setN} options={[2, 3, 4, 5, 6].map((x) => ({ value: x, label: x + ' rooms' }))} />
           </div>
           {mode === 'auto' && <p className="muted">Members are shuffled evenly. {people} in the meeting.</p>}
           {mode === 'manual' && (

@@ -462,3 +462,16 @@ body{touch-action:manipulation}
 }
 @keyframes dockin{from{opacity:0;transform:translate3d(16px,0,0)}to{opacity:1;transform:none}}
 @media (prefers-reduced-motion:reduce){.side.docked{animation:none}}
+
+/* Compact dropdown that matches .btn.small pills (same height, radius, type) */
+.msel.small{min-height:0;height:30px;padding:0 10px 0 12px;font-size:12px;font-weight:500;border-radius:15px;gap:6px}
+.msel.small svg{width:12px;height:12px}
+
+/* Open/close motion: docked panels slide, sheets and dialogs fade and scale, dropdowns drop in */
+@media (min-width:761px){.side.docked.out{animation:dockout .17s ease both}}
+@keyframes dockout{from{opacity:1;transform:none}to{opacity:0;transform:translate3d(16px,0,0)}}
+.mselist{animation:mselin .14s ease-out both;transform-origin:top center}
+@keyframes mselin{from{opacity:0;transform:translateY(-4px) scale(.98)}to{opacity:1;transform:none}}
+.modal{animation:sheetfade .18s ease both}
+.modal>.card{animation:sheetpop .26s cubic-bezier(.2,.9,.3,1.12) both}
+@media (prefers-reduced-motion:reduce){.mselist,.modal,.modal>.card,.side.docked.out{animation:none}}
