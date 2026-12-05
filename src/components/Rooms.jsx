@@ -1,3 +1,4 @@
+import Select from './Select.jsx';
 import { useState } from 'react';
 
 export default function Rooms({ isHost, rooms, myRoom, people, hostId, remotes = {}, onSplit, onAssign, onMove, onVisit, onClose }) {
@@ -23,7 +24,7 @@ export default function Rooms({ isHost, rooms, myRoom, people, hostId, remotes =
           <div className="row" style={{ justifyContent: 'flex-start', gap: 8 }}>
             <button className={'btn small' + (mode === 'auto' ? ' primary' : '')} onClick={() => setMode('auto')}>Automatic</button>
             <button className={'btn small' + (mode === 'manual' ? ' primary' : '')} onClick={() => setMode('manual')}>Manual</button>
-            <select value={n} onChange={(e) => setN(+e.target.value)}>{[2, 3, 4, 5, 6].map((x) => <option key={x} value={x}>{x} rooms</option>)}</select>
+            <Select label="Number of rooms" value={n} onChange={setN} options={[2, 3, 4, 5, 6].map((x) => ({ value: x, label: x + ' rooms' }))} />
           </div>
           {mode === 'auto' && <p className="muted">Members are shuffled evenly. {people} in the meeting.</p>}
           {mode === 'manual' && (
@@ -32,10 +33,7 @@ export default function Rooms({ isHost, rooms, myRoom, people, hostId, remotes =
               {ids.map((id) => (
                 <div className="person" key={id}>
                   <div className="pname">{nm(id)}</div>
-                  <select value={draft[id] || 0} onChange={(e) => setDraft({ ...draft, [id]: +e.target.value })}>
-                    <option value={0}>Not placed</option>
-                    {Array.from({ length: n }, (_, i) => <option key={i} value={i + 1}>Room {i + 1}</option>)}
-                  </select>
+                  <Select label={'Room for ' + nm(id)} value={draft[id] || 0} onChange={(v) => setDraft({ ...draft, [id]: v })} options={[{ value: 0, label: 'Not placed' }, ...Array.from({ length: n }, (_, i) => ({ value: i + 1, label: 'Room ' + (i + 1) }))]} />
                 </div>
               ))}
             </div>
@@ -63,10 +61,7 @@ export default function Rooms({ isHost, rooms, myRoom, people, hostId, remotes =
           {ids.map((id) => (
             <div className="person" key={id}>
               <div className="pname">{nm(id)}</div>
-              <select value={rooms[id] || 0} onChange={(e) => onMove(id, +e.target.value)}>
-                <option value={0}>Not placed</option>
-                {Array.from({ length: maxRoom }, (_, i) => <option key={i} value={i + 1}>Room {i + 1}</option>)}
-              </select>
+              <Select label={'Move ' + nm(id)} value={rooms[id] || 0} onChange={(v) => onMove(id, v)} options={[{ value: 0, label: 'Not placed' }, ...Array.from({ length: maxRoom }, (_, i) => ({ value: i + 1, label: 'Room ' + (i + 1) }))]} />
             </div>
           ))}
           <div className="row" style={{ justifyContent: 'flex-start' }}>

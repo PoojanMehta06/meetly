@@ -1,4 +1,5 @@
 import { HandIcon } from './Icons.jsx';
+import Select from './Select.jsx';
 
 export default function People({ onAttend, myId, canMod, cohosts, onCohost, mode, onMode, waiting, onAdmit, name, isHost, remotes, hostId, mic, cam, actions, hands, onLower, reqs, onAsk, can, hs }) {
   const row = (id, key, n, host, me, m, c) => (
@@ -25,12 +26,8 @@ export default function People({ onAttend, myId, canMod, cohosts, onCohost, mode
   return (
     <div className="people">
       {isHost && <div className="modebox"><button className="btn small" onClick={onAttend}>Download attendance (CSV)</button></div>}
-      {isHost && <div className="modebox"><label>Who can join
-        <select value={mode} onChange={(e) => onMode(e.target.value)}>
-          <option value="open">Anyone with the link</option>
-          <option value="wait">Waiting room (host admits)</option>
-          <option value="locked">Locked (nobody new)</option>
-        </select></label></div>}
+      {isHost && <div className="modebox"><span className="mlabel">Who can join</span>
+        <Select block label="Who can join" value={mode} onChange={onMode} options={[{ value: 'open', label: 'Anyone with the link' }, { value: 'wait', label: 'Waiting room (host admits)' }, { value: 'locked', label: 'Locked (nobody new)' }]} /></div>}
       {!isHost && mode !== 'open' && <div className="note">{mode === 'locked' ? 'Meeting is locked.' : 'Waiting room is on.'}</div>}
       {can('admit') && Object.keys(waiting).length > 0 && <div className="waitbox"><b>Waiting to join</b>
         {Object.entries(waiting).map(([id, w]) => <div className="person" key={id}><div className="pname">{w.name}</div><div className="pactions"><button className="btn small primary" onClick={() => onAdmit(id, true)}>Admit</button><button className="btn small danger" onClick={() => onAdmit(id, false)}>Deny</button></div></div>)}</div>}

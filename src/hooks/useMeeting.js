@@ -210,7 +210,7 @@ export default function useMeeting({ name, code, isHost: isHostProp, claim, stre
           const ok = st.wbAllow || c.peer === st.hostPeer || st.cohosts.has(c.peer);
           if (ok && typeof d.id === 'string' && Array.isArray(d.pts) && d.pts.length <= 300 && st.wbPts < 80000) {
             let sk = st.wb.find((x) => x.id === d.id);
-            if (!sk) { sk = { id: d.id.slice(0, 40), c: /^#[0-9a-f]{6}$/i.test(d.c) ? d.c : '#000000', w: Math.min(40, Math.max(1, +d.w || 3)), er: !!d.er, pts: [] }; st.wb.push(sk); }
+            if (!sk) { sk = { id: d.id.slice(0, 40), c: /^#[0-9a-f]{6}$/i.test(d.c) ? d.c : '#000000', w: Math.min(100, Math.max(1, +d.w || 3)), er: !!d.er, by: c.peer, pts: [] }; st.wb.push(sk); }
             d.pts.forEach((q) => { if (Array.isArray(q) && isFinite(q[0]) && isFinite(q[1])) { sk.pts.push([+q[0], +q[1]]); st.wbPts++; } });
             st.wbVer = (st.wbVer || 0) + 1; bump();
             if (st.onBoard) st.onBoard(c.peer);
@@ -654,7 +654,7 @@ export default function useMeeting({ name, code, isHost: isHostProp, claim, stre
     const st = S.current;
     if (!canDraw()) return;
     let loc = st.wb.find((x) => x.id === sk.id);
-    if (!loc) { loc = { ...sk, pts: [] }; st.wb.push(loc); }
+    if (!loc) { loc = { ...sk, by: 'me', pts: [] }; st.wb.push(loc); }
     pts.forEach((q) => { loc.pts.push(q); st.wbPts++; });
     bcast({ t: 'wbs', id: sk.id, c: sk.c, w: sk.w, er: sk.er, pts }); bump();
   };

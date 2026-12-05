@@ -10,6 +10,7 @@ import { BACKGROUNDS } from '../effects.js';
 import Whiteboard from './Whiteboard.jsx';
 import Dock, { Rail } from './Controls.jsx';
 import Brand from './Brand.jsx';
+import Select from './Select.jsx';
 import SettingsButton from './SettingsButton.jsx';
 import { loadPrefs } from '../settings.js';
 import { startPipCompositor, watchSpeaking } from '../pipCanvas.js';
@@ -176,7 +177,7 @@ export default function Room({ name, code, isHost: isHostProp, claim, stream, on
         <span className="role">{isHost ? 'Host' : 'Member'} - {people} here</span>
         {m.myRoom > 0 && <span className="role">Breakout room {m.myRoom}</span>}
         {m.sharing && <span className="presenting-banner">You are presenting <button className="btn small danger" onClick={m.stopShare}>Stop</button></span>}
-        {m.status === 'connecting' && <span className="muted">Connecting...</span>}{!PHONE && m.cam && <select className="fxsel" value={m.effect} aria-label="Background effect" onChange={(e) => m.chooseEffect(e.target.value)}><option value="none">Background: none</option>{Object.entries(BACKGROUNDS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select>}
+        {m.status === 'connecting' && <span className="muted">Connecting...</span>}{!PHONE && m.cam && <Select className="fxsel" label="Background effect" value={m.effect} onChange={m.chooseEffect} options={[{ value: 'none', label: 'Background: none' }, ...Object.entries(BACKGROUNDS).map(([k, v]) => ({ value: k, label: v }))]} />}
         {m.effErr && <span className="muted">{m.effErr}</span>}{m.effect !== 'none' && !m.effErr && m.effFps > 0 && <span className="muted">{m.effFps} fps</span>}
         <span style={{ marginLeft: 'auto' }}><SettingsButton live={{ isHost, hs: m.hs, setHs: m.setHs, autoPip, setAutoPip }} /></span></div>
       <div className="stage">
@@ -187,7 +188,7 @@ export default function Room({ name, code, isHost: isHostProp, claim, stream, on
           <aside className={'side sheet' + (panel === 'board' ? ' wide' : '')} role="dialog" aria-modal="true" aria-label={TITLES[panel]}>
             <div className="sidehead">{TITLES[panel]}{panel === 'people' ? ` (${people})` : ''}
               <button className="linkbtn" onClick={closePanel}>Close</button></div>
-            {panel === 'board' && <Whiteboard strokes={m.wb} canDraw={m.canDraw()} isHost={isHost} canMod={m.canMod} allow={m.wbAllow} onStroke={m.wbStroke} onClear={m.wbClear} onAllow={m.wbSetAllow} />}
+            {panel === 'board' && <Whiteboard strokes={m.wb} canDraw={m.canDraw()} isHost={isHost} canMod={m.canMod} allow={m.wbAllow} onStroke={m.wbStroke} onClear={m.wbClear} onAllow={m.wbSetAllow} who={(id) => (id === 'me' ? 'You' : (m.remotes[id] && m.remotes[id].name) || 'Guest')} />}
             {panel === 'chat' && (m.canChat() ? <Chat messages={m.messages} onSend={m.sendMessage} onFile={m.sendFile} /> : <div className="note" style={{ margin: 16 }}>The host turned chat off for this meeting.</div>)}
             {panel === 'people' && <People onAttend={m.downloadAttendance} myId={m.myId} canMod={m.canMod} cohosts={m.cohosts} onCohost={m.setCohost} mode={m.mode} onMode={m.setMode} waiting={m.waiting} onAdmit={m.admit} name={name} isHost={isHost} remotes={m.remotes} hostId={m.hostId} mic={m.mic} cam={m.cam} actions={m.actions} hands={m.hands} onLower={m.lowerHand} reqs={m.reqs} onAsk={m.askUser} can={m.can} hs={m.hs} />}
             {panel === 'polls' && <Polls polls={m.polls} isHost={isHost} myId={m.myId} onCreate={m.createPoll} onVote={m.votePoll} onClose={m.closePoll} />}
