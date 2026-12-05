@@ -62,7 +62,12 @@ export default function Room({ name, code, isHost: isHostProp, claim, stream, on
     if (document.pictureInPictureElement) return;
     try {
       if (window.documentPictureInPicture && window.documentPictureInPicture.requestWindow) {
-        const w = await window.documentPictureInPicture.requestWindow({ width: 380, height: 260 });
+        const w = await window.documentPictureInPicture.requestWindow({ width: 380, height: 260, copyStyleSheets: true });
+        // Inline the PiP's own rules first so the window is styled even if the copied
+        // stylesheet is slow or blocked; the full sheet follows for fonts and extras.
+        const st = w.document.createElement('style');
+        st.textContent = 'body.pipbody{margin:0;background:#0e1514;font-family:Manrope,system-ui,sans-serif}.pipgrid{display:flex;flex-wrap:wrap;gap:6px;padding:6px;min-height:100vh;box-sizing:border-box;align-content:center;justify-content:center}.piptile{position:relative;flex:1 1 42%;min-width:110px;max-height:46vh;aspect-ratio:4/3;border-radius:10px;overflow:hidden;background:#000}.piptile video{width:100%;height:100%;object-fit:contain;background:#05080a;display:block}.piptile.spk{box-shadow:inset 0 0 0 3px #6fd3cc}.pipavatar{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:34px;color:#e8e4da;background:#1d2a28}.piplabel{position:absolute;left:6px;bottom:4px;font-size:11px;color:#fff;text-shadow:0 1px 2px #000;max-width:90%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}';
+        w.document.head.appendChild(st);
         [...document.styleSheets].forEach((s) => {
           try {
             if (s.href) { const l = w.document.createElement('link'); l.rel = 'stylesheet'; l.href = s.href; w.document.head.appendChild(l); }
@@ -199,7 +204,7 @@ export default function Room({ name, code, isHost: isHostProp, claim, stream, on
           <aside className={docked ? 'side docked' + (closing ? ' out' : '') + (panel === 'board' ? ' bigdock' : '') : 'side sheet' + (panel === 'board' ? ' wide' : '')} role="dialog" aria-modal={docked ? undefined : 'true'} aria-label={TITLES[panel]}>
             <div className="sidehead">{TITLES[panel]}{panel === 'people' ? ` (${people})` : ''}
               <button className="linkbtn" onClick={closePanel}>Close</button></div>
-            {panel === 'board' && <Whiteboard strokes={m.wb} canDraw={m.canDraw()} isHost={isHost} canMod={m.canMod} allow={m.wbAllow} onStroke={m.wbStroke} onClear={m.wbClear} onAllow={m.wbSetAllow} who={(id) => (id === 'me' ? 'You' : (m.remotes[id] && m.remotes[id].name) || 'Guest')} />}
+            {panel === 'board' && <Whiteboard strokes={m.wb} canDraw={m.canDraw()} isHost={isHost} canMod={m.canMod} allow={m.wbAllow} onStroke={m.wbStroke} onClear={m.wbClear} onAllow={m.wbSetAllow} onUndo={m.wbUndo} who={(id) => (id === 'me' ? 'You' : (m.remotes[id] && m.remotes[id].name) || 'Guest')} />}
             {panel === 'chat' && (m.canChat() ? <Chat messages={m.messages} onSend={m.sendMessage} onFile={m.sendFile} /> : <div className="note" style={{ margin: 16 }}>The host turned chat off for this meeting.</div>)}
             {panel === 'people' && <People onAttend={m.downloadAttendance} myId={m.myId} canMod={m.canMod} cohosts={m.cohosts} onCohost={m.setCohost} mode={m.mode} onMode={m.setMode} waiting={m.waiting} onAdmit={m.admit} name={name} isHost={isHost} remotes={m.remotes} hostId={m.hostId} mic={m.mic} cam={m.cam} actions={m.actions} hands={m.hands} onLower={m.lowerHand} reqs={m.reqs} onAsk={m.askUser} can={m.can} hs={m.hs} />}
             {panel === 'polls' && <Polls polls={m.polls} isHost={isHost} myId={m.myId} onCreate={m.createPoll} onVote={m.votePoll} onClose={m.closePoll} />}

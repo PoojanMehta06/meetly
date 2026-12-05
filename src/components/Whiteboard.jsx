@@ -17,7 +17,7 @@ export function drawAll(ctx, strokes, bg) {
   });
 }
 
-export default function Whiteboard({ strokes, canDraw, isHost, canMod, allow, onStroke, onClear, onAllow, who }) {
+export default function Whiteboard({ strokes, canDraw, isHost, canMod, allow, onStroke, onClear, onAllow, onUndo, who }) {
   const cv = useRef();
   const [color, setColor] = useState(COLORS[0]);
   const [size, setSize] = useState(4);
@@ -66,7 +66,9 @@ export default function Whiteboard({ strokes, canDraw, isHost, canMod, allow, on
     <div className="boardwrap slide-up">
       <div className="boardbar">
         {COLORS.map((c) => <button key={c} className={'swatch' + (!eraser && color === c ? ' on' : '')} style={{ background: c }} aria-label={'Colour ' + c} onClick={() => { setColor(c); setEraser(false); }} />)}
-        <button className={'btn small' + (eraser ? ' primary' : '')} onClick={() => setEraser((v) => !v)}>Eraser</button>
+        <button className={'btn small' + (!eraser ? ' primary' : '')} aria-pressed={!eraser} onClick={() => setEraser(false)}>Pen</button>
+        <button className={'btn small' + (eraser ? ' primary' : '')} aria-pressed={eraser} onClick={() => setEraser(true)}>Eraser</button>
+        <button className="btn small" disabled={!canDraw || !strokes.some((s) => s.by === 'me')} title="Remove your last stroke" onClick={onUndo}>Undo</button>
         <span className="wbbreak" aria-hidden="true" />
         <label className="sizectl"><span>{eraser ? 'Eraser' : 'Pen'}</span>
           <input type="range" min={eraser ? 8 : 1} max={eraser ? 120 : 30} step="1" value={eraser ? esize : size} aria-label={eraser ? 'Eraser size' : 'Pen size'} onChange={(e) => (eraser ? setEsize(+e.target.value) : setSize(+e.target.value))} />
