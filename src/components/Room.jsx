@@ -38,8 +38,6 @@ export default function Room({ name, code, isHost: isHostProp, claim, stream, on
   // Picture-in-Picture: a floating mini-call window. Document PiP (recent Chrome/Edge desktop) shows live tiles
   // for everyone; elsewhere it falls back to the browser's single-video PiP. The media-session handler below lets
   // Chrome open it automatically when the tab goes to the background, where the browser allows that.
-  const [autoPip, setAutoPip] = useState(() => loadPrefs().autoPip); // this meeting only
-  const autoPipRef = useRef(autoPip); autoPipRef.current = autoPip;
   const [pipWin, setPipWin] = useState(null);
   const [pipSpk, setPipSpk] = useState(() => new Set());
   const [pipVideo, setPipVideo] = useState(false);
@@ -52,10 +50,11 @@ export default function Room({ name, code, isHost: isHostProp, claim, stream, on
   const dropComp = () => { if (comp.current) { comp.current.stop(); comp.current = null; } setPipVideo(false); };
   useEffect(() => () => { if (comp.current) comp.current.stop(); }, []);
   // Prepare the canvas video ahead of time on browsers that auto-enter PiP from the media session (no user tap at that moment).
-  useEffect(() => { if (!hasDocPip && autoPip && document.pictureInPictureEnabled) { ensureComp(); return () => dropComp(); } return undefined; }, [autoPip]);
+  useEffect(() => { if (!hasDocPip && document.pictureInPictureEnabled) { ensureComp(); return () => dropComp(); } return undefined; }, []);
+  // Always automatic: entered when the person leaves the tab or app. Closing the window never ends the call.
   const openPip = async () => {
-    if (pipWin) { try { pipWin.close(); } catch {} setPipWin(null); return; }
-    if (document.pictureInPictureElement) { try { await document.exitPictureInPicture(); } catch {} if (!(autoPipRef.current && !hasDocPip)) dropComp(); return; }
+    if (pipWin) return;
+    if (document.pictureInPictureElement) return;
     try {
       if (window.documentPictureInPicture && window.documentPictureInPicture.requestWindow) {
         const w = await window.documentPictureInPicture.requestWindow({ width: 380, height: 260 });
@@ -75,12 +74,11 @@ export default function Room({ name, code, isHost: isHostProp, claim, stream, on
         const c = ensureComp(); await c.ready;
         if (c.video.requestPictureInPicture) {
           await c.video.requestPictureInPicture();
-          c.video.addEventListener('leavepictureinpicture', () => { if (!(autoPipRef.current && !hasDocPip)) dropComp(); }, { once: true });
+          
         }
       }
     } catch {}
   };
-  const canPip = typeof window !== 'undefined' && !!((window.documentPictureInPicture && window.documentPictureInPicture.requestWindow) || document.pictureInPictureEnabled);
 
   // Keep the call usable in the background: lock-screen / notification controls and auto Picture-in-Picture where the browser has them.
   const ctl = useRef({});
@@ -92,9 +90,15 @@ export default function Room({ name, code, isHost: isHostProp, claim, stream, on
     set('togglemicrophone', () => ctl.current.mic());
     set('togglecamera', () => ctl.current.cam());
     set('hangup', () => ctl.current.leave());
-    if (autoPipRef.current) set('enterpictureinpicture', () => ctl.current.pip());
+    set('enterpictureinpicture', () => ctl.current.pip());
     return () => { ['togglemicrophone', 'togglecamera', 'hangup', 'enterpictureinpicture'].forEach((x) => set(x, null)); try { ms.metadata = null; ms.playbackState = 'none'; } catch {} };
-  }, [code, autoPip]);
+  }, [code]);
+  // Leaving the tab: try to float the call. Browsers usually only allow this from the media-session action, so a failure here is silent and the call just keeps running.
+  useEffect(() => {
+    const vis = () => { if (document.visibilityState === 'hidden') ctl.current.pip(); };
+    document.addEventListener('visibilitychange', vis);
+    return () => document.removeEventListener('visibilitychange', vis);
+  }, []);
 
   const copy = async () => {
     try { await navigator.clipboard.writeText(inviteLink(code)); } catch { window.prompt && window.prompt('Copy this link', inviteLink(code)); }
@@ -179,7 +183,7 @@ export default function Room({ name, code, isHost: isHostProp, claim, stream, on
         {m.sharing && <span className="presenting-banner">You are presenting <button className="btn small danger" onClick={m.stopShare}>Stop</button></span>}
         {m.status === 'connecting' && <span className="muted">Connecting...</span>}{!PHONE && m.cam && <Select className="fxsel" label="Background effect" value={m.effect} onChange={m.chooseEffect} options={[{ value: 'none', label: 'Background: none' }, ...Object.entries(BACKGROUNDS).map(([k, v]) => ({ value: k, label: v }))]} />}
         {m.effErr && <span className="muted">{m.effErr}</span>}{m.effect !== 'none' && !m.effErr && m.effFps > 0 && <span className="muted">{m.effFps} fps</span>}
-        <span style={{ marginLeft: 'auto' }}><SettingsButton live={{ isHost, hs: m.hs, setHs: m.setHs, autoPip, setAutoPip }} /></span></div>
+        <span style={{ marginLeft: 'auto' }}><SettingsButton live={{ isHost, hs: m.hs, setHs: m.setHs, }} /></span></div>
       <div className="stage">
         <Rail panel={open ? panel : ''} onPanel={choosePanel} pollBadge={openPolls} handsCount={handsCount} chatBadge={unread} roomsBadge={m.myRoom > 0 && !(open && panel === 'rooms') ? 1 : 0} />
         <VideoGrid name={name} isHost={isHost} local={m.localView} mic={m.mic} cam={m.cam} sharing={m.sharing} hand={m.hand} remotes={m.remotes} hostId={m.hostId} hands={m.hands} canSee={m.canSee} netQ={m.netQ} />
@@ -208,7 +212,7 @@ export default function Room({ name, code, isHost: isHostProp, claim, stream, on
         </div>,
         pipWin.document.body
       )}
-      <Dock onReact={m.react} canShare={canShare} onNoShare={() => pop(isAndroidBrowser() && APK_LIVE ? 'Install the Android app to share your screen.' : "Screen sharing isn't available on mobile browsers. Use a laptop to present.", 'ask')} mic={m.mic} cam={m.cam} isHost={isHost} sharing={m.sharing} onShare={async () => { const r = await m.requestShare(); if (typeof r === 'string') pop(r, 'ask'); }} pip={pipWin != null} canPip={canPip} onPip={openPip}
+      <Dock onReact={m.react} canShare={canShare} onNoShare={() => pop(isAndroidBrowser() && APK_LIVE ? 'Install the Android app to share your screen.' : "Screen sharing isn't available on mobile browsers. Use a laptop to present.", 'ask')} mic={m.mic} cam={m.cam} isHost={isHost} sharing={m.sharing} onShare={async () => { const r = await m.requestShare(); if (typeof r === 'string') pop(r, 'ask'); }} 
         hand={m.hand} onHand={m.toggleHand} onMic={m.toggleMic} onCam={m.toggleCam}
         onEnd={() => (isHost ? setConfirmEnd(true) : onExit())} />
       {Object.entries(m.shareReqs).map(([id, n]) => (

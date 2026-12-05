@@ -106,14 +106,10 @@ The gear in the header opens Settings (it replaces the old theme toggle; the lig
 - Host rules are enforced in the app by the participants' browsers. There is no server, so they stop normal use but are not tamper-proof.
 
 ## Mini call window (Picture-in-Picture)
-- Desktop Chrome/Edge: a live Document PiP window with every tile (fitted, speaker ring, "You").
-- Android Chrome and others: all tiles are drawn on one canvas and floated with the browser's video PiP (fitted, never cropped, teal ring on the active speaker, your tile says "You"). The call keeps running while it floats.
-- Browser limit: Android video PiP shows only play/pause plus the media-session controls the browser chooses (mic, camera, hang up where supported). Fully custom buttons are only possible in the native app.
-
-## Whiteboard sizes and attribution
-- One size slider: it controls the pen, or the eraser when Eraser is on (each keeps its own size). The preview dot shows the real drawn width.
-- Host and co-hosts see a "Name drawing/erasing" tag near the newest point and a small per-person activity line. Names come from the connection, not from the message, so a guest cannot spoof another person's name.
-- Dropdowns use a custom Meetly list (keyboard: arrows, Home/End, Enter, Esc) instead of the native Android sheet.
+There is no PiP button. The mini window opens by itself when you leave the tab or app, and closing it never ends the call (audio keeps running; a silent keep-alive holds the page awake).
+- Desktop Chrome/Edge: live Document PiP with every tile (fitted, speaker ring, "You").
+- Android Chrome: all tiles are drawn on one canvas and floated as video PiP. Chrome only allows auto-enter under its own rules (it must offer the media-session "enter picture-in-picture" action, which Meetly registers). If Chrome declines, the call simply continues in the background.
+- iOS suspends a backgrounded page. Fully custom PiP buttons and guaranteed auto-enter need the native app.
 
 ## Install as an app (PWA)
 Meetly is an installable web app (manifest, icons, service worker, safe-area aware, standalone display).

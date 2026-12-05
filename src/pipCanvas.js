@@ -78,7 +78,7 @@ export function startPipCompositor(getTiles) {
   } catch { fallback = setInterval(draw, 80); }
   draw();
   const video = document.createElement('video');
-  video.muted = true; video.playsInline = true; video.srcObject = cv.captureStream(15);
+  video.muted = true; video.playsInline = true; video.setAttribute('autopictureinpicture', ''); video.srcObject = cv.captureStream(15);
   video.style.cssText = 'position:fixed;width:2px;height:2px;opacity:0;pointer-events:none;left:0;top:0';
   document.body.appendChild(video);
   const ready = video.play().catch(() => {});

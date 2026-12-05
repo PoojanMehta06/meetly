@@ -13,7 +13,6 @@ export default function Settings({ onClose, live }) {
   const [tab, setTab] = useState('me');
   const [prefs, setPrefs] = useState(loadPrefs);
   const [name, setName] = useState(() => localStorage.getItem('meetly-name') || '');
-  const [autoPip, setAutoPipS] = useState(inCall ? live.autoPip : prefs.autoPip);
   const hs = inCall ? live.hs : prefs.host;
   const setPref = (p) => setPrefs(savePrefs(p));
   const setHs = (patch) => {
@@ -31,7 +30,6 @@ export default function Settings({ onClose, live }) {
             {!inCall && <Row label="Display name" sub="Shown to everyone in calls"><input className="setinp" value={name} maxLength={40} placeholder="Your name" onChange={(e) => { setName(e.target.value); localStorage.setItem('meetly-name', e.target.value.trim()); }} /></Row>}
             {!inCall && <Row label="Join with microphone on"><Tg on={prefs.joinMic} label="Join with microphone on" onChange={(v) => setPref({ joinMic: v })} /></Row>}
             {!inCall && <Row label="Join with camera on"><Tg on={prefs.joinCam} label="Join with camera on" onChange={(v) => setPref({ joinCam: v })} /></Row>}
-            <Row label="Mini call window when I switch tabs" sub="Picture-in-Picture, where the browser allows it"><Tg on={autoPip} label="Mini call window" onChange={(v) => { setAutoPipS(v); inCall ? live.setAutoPip(v) : setPref({ autoPip: v }); }} /></Row>
           </div>
         )}
         {tab === 'host' && showHost && (
