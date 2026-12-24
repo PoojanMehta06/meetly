@@ -319,6 +319,19 @@ export default function useMeeting({ name, code, isHost: isHostProp, claim, stre
         }
         if (callUp) setLink((l) => (l === 'live' ? l : 'live'));
       }
+      // Anyone with no live data link and no live call is no longer in the meeting. Sweeping here means a tile
+      // and a People row cannot outlive the connection that created them, including after an abrupt drop where
+      // the other side never got to send a goodbye.
+      setRemotes((r) => {
+        const keep = {}; let changed = false;
+        for (const [id, v] of Object.entries(r)) {
+          const c = st.conns[id]; const call = st.calls[id];
+          const pc = call && call.peerConnection;
+          const live = !!(c && c.open) || !!(call && (call.open || (pc && ['new', 'connecting', 'connected'].includes(pc.connectionState))));
+          if (live) keep[id] = v; else changed = true;
+        }
+        return changed ? keep : r;
+      });
     }, 4000);
     // Network watch: every 2s read RTT and packet loss per link; step video quality down fast, back up slowly. Audio is untouched.
     st.ql = {}; st.good = {}; st.bad = {}; st.ice = {};
