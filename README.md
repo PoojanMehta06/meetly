@@ -37,7 +37,20 @@ Mobile (390x844):
 4. Click New meeting, enter a name, start. Share the invite link.
 5. Join from another tab or device with the link or code.
 
-Build: `npm run build`. Deploy: `npx vercel deploy --prod` (`vercel.json` rewrites all paths to `index.html`).
+Build: `npm run build`. Deploy: `npx vercel deploy --prod` (`vercel.json` rewrites all paths to `index.html`; `/api` functions are matched before that rewrite).
+
+### TURN relay (optional)
+
+Calls are peer to peer. Two people behind strict carrier or office NAT often cannot reach each other
+directly, and then the call needs a relay. Meetly gets one from Cloudflare Realtime TURN:
+
+1. Create a TURN key in the Cloudflare dashboard under Realtime → TURN Server (or with the API).
+2. Set `TURN_KEY_ID` and `TURN_KEY_API_TOKEN` as environment variables on the deployment.
+3. Redeploy.
+
+`api/turn-credentials.js` turns the key into short-lived credentials for each browser, so the key
+itself never reaches a client. With the variables unset the endpoint answers `{ configured: false }`
+and the app keeps PeerJS's built-in servers: no relay of ours, nothing broken.
 
 ## Project structure
 - `src/App.jsx` home, lobby and room stages
