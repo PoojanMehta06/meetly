@@ -17,7 +17,7 @@ export const Logo = ({ size = 32 }) => (
   <svg width={size} height={size} viewBox="0 0 64 64" aria-hidden="true">
     <rect x="0" y="0" width="64" height="64" rx="14.25" fill="#0F8A85" />
     <g fill="none" strokeLinecap="round" strokeLinejoin="round">
-      <path d="M17.875 48.125 L17.875 32.5 A14.125 14.125 0 0 1 46.125 32.5 L46.125 48.125" stroke="#F4F1EA" strokeWidth="6" />
+      <path d="M16.21875 33.375 L16.21875 27.375 A15.78125 15.78125 0 0 1 47.78125 27.375 L47.78125 33.375" stroke="#F4F1EA" strokeWidth="4.375" />
       <path d="M23.25 48.125 L23.25 29.375 L32 38.75 L40.75 29.375 L40.75 48.125" stroke="#E5A74A" strokeWidth="6.5" />
     </g>
   </svg>
