@@ -245,7 +245,7 @@ export default function useMeeting({ name, code, isHost: isHostProp, claim, stre
             try { ocall && ocall.removeAllListeners('close'); ocall && ocall.close(); } catch {}
             // Straight out of the waiting room: give the rebuild a fresh budget and start it on the next
             // tick, so the name and the data channel come up as soon as the host admits.
-            st.linkTries = 0; st.linkSince = 0; st.hostUp = false; st.connAt = 0; setLink('connecting');
+            st.linkTries = 0; st.linkSince = Date.now(); st.hostUp = false; st.connAt = 0; setLink('connecting');
             setTimeout(() => callPeer(st.hostPeer), 200); bump();
           } else if (st.isHost && st.hs.cohosts && st.hs.caps.admit && st.cohosts.has(c.peer) && st.admitFn) st.admitFn(d.id, d.ok);
         }
