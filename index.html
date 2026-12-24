@@ -10,5 +10,24 @@
 <link rel="apple-touch-icon" href="/apple-touch-icon.png"/>
 <meta name="apple-mobile-web-app-capable" content="yes"/><meta name="mobile-web-app-capable" content="yes"/>
 <meta name="apple-mobile-web-app-title" content="Meetly"/><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"/>
-<title>Meetly</title></head>
+<title>Meetly</title>
+<script>
+/* Boot watchdog. A deploy replaces the hashed bundle; a page that was suspended (or a shell served from the
+   service worker cache) then asks for a file that no longer exists, the module never runs, and the app stays
+   blank. Nothing inside the app can catch that, because the app is what failed to load, so this tiny inline
+   script does: if the app has not mounted a few seconds after load, reload once a minute at most. */
+(function () {
+  var t = setTimeout(function () {
+    var r = document.getElementById('root');
+    if (!r || r.childElementCount > 0) return;
+    try {
+      var last = +(sessionStorage.getItem('meetly-boot-heal') || 0);
+      if (Date.now() - last < 60000) return;
+      sessionStorage.setItem('meetly-boot-heal', String(Date.now()));
+    } catch (e) {}
+    try { location.reload(); } catch (e) {}
+  }, 4000);
+  window.__meetlyBoot = function () { clearTimeout(t); };
+})();
+</script></head>
 <body><div id="root"></div><script type="module" src="/src/main.jsx"></script></body></html>
