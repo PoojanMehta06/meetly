@@ -79,7 +79,10 @@ export function startPipCompositor(getTiles) {
   draw();
   const video = document.createElement('video');
   video.muted = true; video.playsInline = true; video.setAttribute('autopictureinpicture', ''); video.srcObject = cv.captureStream(15);
-  video.style.cssText = 'position:fixed;width:2px;height:2px;opacity:0;pointer-events:none;left:0;top:0';
+  // Chrome on Android only offers automatic Picture-in-Picture for a video that is actually playing
+  // with a real rendered size (it ignores 2x2px hidden videos), so this one is laid out at 240x240,
+  // parked behind the app and effectively invisible. It never covers anything and never takes taps.
+  video.style.cssText = 'position:fixed;right:0;bottom:0;width:240px;height:240px;opacity:0.01;pointer-events:none;z-index:-1';
   document.body.appendChild(video);
   const ready = video.play().catch(() => {});
   return {

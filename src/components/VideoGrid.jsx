@@ -22,7 +22,7 @@ function pack(asp, W, H) {
   return asp.map((a) => ({ w: Math.floor(h * a), h }));
 }
 
-export default function VideoGrid({ name, isHost, local, mic, cam, sharing, hand, remotes, hostId, hands, canSee, netQ = {} }) {
+export default function VideoGrid({ onFlip, mirror = true, name, isHost, local, mic, cam, sharing, hand, remotes, hostId, hands, canSee, netQ = {} }) {
   const vis = Object.entries(remotes).filter(([id]) => canSee(id));
   const n = 1 + vis.length;
   const anyShare = sharing || vis.some(([, r]) => r.sharing);
@@ -40,7 +40,7 @@ export default function VideoGrid({ name, isHost, local, mic, cam, sharing, hand
   }, [anyShare, pin]);
 
   const tiles = [
-    { id: 'me', el: (k, cls, st) => <VideoTile key={k} cls={cls} style={st} onAspect={(v) => setAsp(k, v)} pinned={pin === k} onPin={() => setPin(pin === k ? null : k)} mirror stream={local} name={name + ' (You)'} muted isHost={isHost} mic={mic} cam={sharing ? true : cam} sharing={sharing} hand={hand} /> },
+    { id: 'me', el: (k, cls, st) => <VideoTile key={k} cls={cls} style={st} onAspect={(v) => setAsp(k, v)} pinned={pin === k} onPin={() => setPin(pin === k ? null : k)} mirror={mirror} onFlip={onFlip} stream={local} name={name + ' (You)'} muted isHost={isHost} mic={mic} cam={sharing ? true : cam} sharing={sharing} hand={hand} /> },
     ...vis.map(([id, r]) => ({ id, el: (k, cls, st) => <VideoTile key={k} cls={cls} style={st} onAspect={(v) => setAsp(k, v)} pinned={pin === k} onPin={() => setPin(pin === k ? null : k)} net={netQ[id]} stream={r.stream} name={r.name || (id === hostId ? 'Host' : 'Guest')} isHost={id === hostId} mic={r.mic !== false} cam={r.sharing ? true : r.cam !== false} sharing={!!r.sharing} hand={!!hands[id]} /> })),
   ];
 
@@ -49,7 +49,7 @@ export default function VideoGrid({ name, isHost, local, mic, cam, sharing, hand
     const big = { gridRow: `1 / span ${n - 1}` };
     return (
       <div className="grid has-share" style={style}>
-        <VideoTile stream={local} name={name + ' (You)'} muted isHost={isHost} mic={mic} cam={sharing ? true : cam} sharing={sharing} hand={hand} style={sharing ? big : undefined} />
+        <VideoTile stream={local} mirror={mirror} onFlip={onFlip} name={name + ' (You)'} muted isHost={isHost} mic={mic} cam={sharing ? true : cam} sharing={sharing} hand={hand} style={sharing ? big : undefined} />
         {vis.map(([id, r]) => (
           <VideoTile key={id} stream={r.stream} name={r.name || (id === hostId ? 'Host' : 'Guest')} isHost={id === hostId} mic={r.mic !== false} cam={r.sharing ? true : r.cam !== false} sharing={!!r.sharing} hand={!!hands[id]} style={r.sharing ? big : undefined} />
         ))}
