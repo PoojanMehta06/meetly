@@ -141,10 +141,11 @@ export default function useMeeting({ name, code, isHost: isHostProp, claim, stre
       setRemotes((r) => { const n = { ...r }; delete n[id]; return n; });
       if (id === st.hostPeer && !st.isHost) { st.hostUp = false; if (!st.left) setLink('connecting'); }
       if (id === st.hostPeer && !st.isHost && !st.left) {
-        // Just back from the background (or still in it): the link may have been dropped while we slept. Try to rejoin first.
-        if ((document.visibilityState !== 'visible' || Date.now() - (st.lastBack || 0) < 30000) && (st.rejoinTries = (st.rejoinTries || 0) + 1) <= 8) {
-          setTimeout(() => { if (!st.left && !st.conns[id] && st.peer && st.peer.open) { try { callPeer(id); } catch {} } }, 1500);
-        } else finish('The host left, so the meeting ended.');
+        // The host's link closed. That is not the meeting ending: a phone in the background, a dropped
+        // socket, a host reconnecting under the same id. Keep the room and keep trying; the retry loop in
+        // st.watch owns the backoff, and only an explicit end from the host closes the room.
+        st.rejoinTries = (st.rejoinTries || 0) + 1;
+        setLink((l) => (l === 'waiting' ? l : 'waiting'));
       }
     };
     const setupConn = (c) => {
@@ -154,6 +155,7 @@ export default function useMeeting({ name, code, isHost: isHostProp, claim, stre
         st.seen[c.peer] = Date.now();
         if (d.t === 'react') { if (typeof d.e === 'string' && d.e.length <= 8) addFloat(d.e, (st.names && st.names[c.peer]) || ''); return; }
         if (d.t === 'hb') {
+          st.away = st.away || {}; st.away[c.peer] = !!d.away;
           if (d.name) patch(c.peer, { name: d.name, mic: d.mic, cam: d.cam });
           // The host's heartbeat carries the room's roster. Anyone missing from this browser's own
           // links is dialled here, so every participant ends up connected to every other one even
@@ -263,7 +265,7 @@ export default function useMeeting({ name, code, isHost: isHostProp, claim, stre
             try { ocall && ocall.removeAllListeners('close'); ocall && ocall.close(); } catch {}
             // Straight out of the waiting room: give the rebuild a fresh budget and start it on the next
             // tick, so the name and the data channel come up as soon as the host admits.
-            st.linkTries = 0; st.linkSince = Date.now(); st.hostUp = false; st.connAt = 0; setLink('connecting');
+            st.linkTries = 0; st.linkSince = Date.now(); st.hostUp = false; st.lastHostTry = 0; st.connAt = 0; setLink('connecting');
             setTimeout(() => callPeer(st.hostPeer), 200); bump();
           } else if (st.isHost && st.hs.cohosts && st.hs.caps.admit && st.cohosts.has(c.peer) && st.admitFn) st.admitFn(d.id, d.ok);
         }
@@ -310,12 +312,23 @@ export default function useMeeting({ name, code, isHost: isHostProp, claim, stre
     st.callHost = () => { if (st.peer && st.peer.open && !st.peer.destroyed) { try { callPeer(st.hostPeer); } catch {} } };
 
     st.watch = setInterval(() => {
-      broadcast({ t: 'hb', name, mic: st.mic, cam: st.cam, ids: st.isHost ? Object.keys(st.conns) : undefined });
+      broadcast({ t: 'hb', name, mic: st.mic, cam: st.cam, away: document.visibilityState !== 'visible', ids: st.isHost ? Object.keys(st.conns) : undefined });
       const now = Date.now();
       // A big gap between ticks means this page was suspended: everyone looks silent only because we were asleep.
       const slept = st.lastTick && now - st.lastTick > 10000; st.lastTick = now;
       if (slept) st.grace();
-      else if (!st.isWaiting && document.visibilityState === 'visible') Object.keys(st.conns).forEach((id) => { if (st.seen[id] && now - st.seen[id] > 45000) dropPeer(id); });
+      else if (!st.isWaiting && document.visibilityState === 'visible') Object.keys(st.conns).forEach((id) => {
+        // A backgrounded phone throttles its timers to about once a minute, so silence is not absence. The
+        // host is never dropped by this sweep at all; silence only marks it as away and the room stays up.
+        const quiet = st.seen[id] ? now - st.seen[id] : 0;
+        // Someone who left the tab open and went quiet for 15s (about four missed beats) has gone: clear the
+        // tile and the People row promptly. Someone who told us they are away (app switched, phone locked) is
+        // kept for five minutes, because a throttled background tab is quiet by design, not absent.
+        const limit = (st.away && st.away[id]) ? 300000 : 15000;
+        if (!st.seen[id] || quiet <= limit) return;
+        if (id === st.hostPeer && !st.isHost) { st.hostUp = false; setLink((l) => (l === 'waiting' ? l : 'waiting')); return; }
+        dropPeer(id);
+      });
       // Guest: if the link to the host never opened (or dropped), retry it, then say so plainly instead of
       // leaving the person in an empty room. A lost offer is retried; a link that stays closed is reported.
       if (!st.isHost && !st.left && !st.isWaiting && !st.hostUp) {
@@ -327,11 +340,13 @@ export default function useMeeting({ name, code, isHost: isHostProp, claim, stre
         const pc = call && call.peerConnection;
         const callUp = !!(pc && pc.connectionState === 'connected');
         const waited = now - (st.linkSince || st.startedAt || now);
-        if (!conn && st.linkTries < 3 && st.peer && st.peer.open && !st.peer.destroyed && (callUp || waited > 6000)) {
-          st.linkTries++; st.linkSince = now; st.connAt = now;
+        // Retry forever, gently: every 2.5s while the room is open, whether the host is backgrounded, the
+        // signalling server dropped us, or the host's peer is still coming back up. Nothing here ends the call.
+        if (st.peer && st.peer.open && !st.peer.destroyed && now - (st.lastHostTry || 0) > 2500) {
+          st.lastHostTry = now; st.linkTries = (st.linkTries || 0) + 1; st.linkSince = now; st.connAt = now;
           try { if (callUp) setupConn(st.peer.connect(st.hostPeer)); else callPeer(st.hostPeer); } catch {}
-        } else if (!callUp && ((!conn && waited > 22000) || (conn && !conn.open && now - (st.connAt || now) > 16000))) {
-          setLink((l) => (l === 'lost' ? l : 'lost'));
+        } else if (!callUp && !conn && waited > 8000) {
+          setLink((l) => (l === 'waiting' ? l : 'waiting'));
         }
         if (callUp) setLink((l) => (l === 'live' ? l : 'live'));
       }
@@ -390,9 +405,10 @@ export default function useMeeting({ name, code, isHost: isHostProp, claim, stre
       document.querySelectorAll('video,audio').forEach((v) => { if (v.srcObject && v.paused) v.play().catch(() => {}); });
       if (!st.isHost && st.hostPeer && !st.conns[st.hostPeer] && st.peer && st.peer.open) { try { callPeer(st.hostPeer); } catch {} }
     };
-    const onVis = () => { if (document.visibilityState === 'visible') st.resume(); };
+    const onVis = () => { st.announce(); if (document.visibilityState === 'visible') st.resume(); };
     const onBack = () => st.resume();
-    document.addEventListener('visibilitychange', onVis); window.addEventListener('pageshow', onBack); window.addEventListener('online', onBack); window.addEventListener('focus', onBack);
+    document.addEventListener('visibilitychange', onVis);
+    st.announce = () => { try { broadcast({ t: 'hb', name, mic: st.mic, cam: st.cam, away: document.visibilityState !== 'visible', ids: st.isHost ? Object.keys(st.conns) : undefined }); } catch {} }; window.addEventListener('pageshow', onBack); window.addEventListener('online', onBack); window.addEventListener('focus', onBack);
     st.unbye = () => { document.removeEventListener('visibilitychange', onVis); window.removeEventListener('pageshow', onBack); window.removeEventListener('online', onBack); window.removeEventListener('focus', onBack); };
     // Join desk: after a host handover the new host also registers the public code id, so the code keeps working.
     st.deskTries = 0;
@@ -474,8 +490,22 @@ export default function useMeeting({ name, code, isHost: isHostProp, claim, stre
           try { peer.destroy(); } catch {}
           st.claiming = 'want'; st.isHost = false; st.hostPeer = hostId;
           boot('member');
-        } else if (e.type === 'unavailable-id') finish('This meeting code is already in use. Start a new meeting.');
-        else if (e.type === 'peer-unavailable' && String(e.message).includes(hostId)) finish('This meeting has not started or has already ended. Check the code or ask the host.');
+        } else if (e.type === 'unavailable-id') {
+          // Almost always our own stale registration on the signalling server after a suspend, not another
+          // person. Retry the same id a few times with a delay before this can ever be shown as a real clash.
+          st.idTries = (st.idTries || 0) + 1;
+          if (st.idTries <= 5) {
+            setTimeout(() => {
+              if (st.left) return;
+              try { peer.destroy(); } catch {}
+              boot(mode);
+            }, 1500 * st.idTries);
+          } else finish('This meeting code is already in use. Start a new meeting.');
+        }
+        // The host's peer is not registered on the signalling server this second: a backgrounded host, a
+        // reconnect in progress, a dropped socket. That is not the meeting ending, and telling a guest so
+        // was wrong. Keep the room open and keep trying; only an explicit end from the host ends it.
+        else if (e.type === 'peer-unavailable') { if (!st.isHost) { st.hostUp = false; setLink((l) => (l === 'waiting' ? l : 'waiting')); } }
         else if (e.type === 'network' || e.type === 'server-error' || e.type === 'socket-error') { if (st.opened) setTimeout(retrySignal, 2000); else finish('Could not reach the meeting server. Check your internet and try again.'); }
       });
     };
@@ -713,7 +743,7 @@ export default function useMeeting({ name, code, isHost: isHostProp, claim, stre
   const retryLink = () => {
     const st = S.current;
     if (st.isHost || st.left) return;
-    st.linkTries = 0; st.linkSince = Date.now(); st.hostUp = false;
+    st.linkTries = 0; st.linkSince = Date.now(); st.hostUp = false; st.lastHostTry = 0;
     setLink('connecting');
     const c = st.conns[st.hostPeer];
     if (c) { try { c.removeAllListeners('close'); c.removeAllListeners('error'); c.close(); } catch {} delete st.conns[st.hostPeer]; }
