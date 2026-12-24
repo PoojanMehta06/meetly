@@ -243,6 +243,9 @@ export default function useMeeting({ name, code, isHost: isHostProp, claim, stre
             delete st.conns[st.hostPeer]; delete st.calls[st.hostPeer]; delete st.seen[st.hostPeer];
             try { oc.removeAllListeners('close'); oc.removeAllListeners('error'); oc.close(); } catch {}
             try { ocall && ocall.removeAllListeners('close'); ocall && ocall.close(); } catch {}
+            // Straight out of the waiting room: give the rebuild a fresh budget and start it on the next
+            // tick, so the name and the data channel come up as soon as the host admits.
+            st.linkTries = 0; st.linkSince = 0; st.hostUp = false; st.connAt = 0; setLink('connecting');
             setTimeout(() => callPeer(st.hostPeer), 200); bump();
           } else if (st.isHost && st.hs.cohosts && st.hs.caps.admit && st.cohosts.has(c.peer) && st.admitFn) st.admitFn(d.id, d.ok);
         }
@@ -299,12 +302,20 @@ export default function useMeeting({ name, code, isHost: isHostProp, claim, stre
       // leaving the person in an empty room. A lost offer is retried; a link that stays closed is reported.
       if (!st.isHost && !st.left && !st.isWaiting && !st.hostUp) {
         const conn = st.conns[st.hostPeer];
+        // A connected media call to the host means the person is in the meeting: the host sees and hears
+        // them. So that alone counts as reachable, and the data link is rebuilt beside it instead of the
+        // person being told the meeting is unreachable while their camera is already on the host's screen.
+        const call = st.calls[st.hostPeer];
+        const pc = call && call.peerConnection;
+        const callUp = !!(pc && pc.connectionState === 'connected');
         const waited = now - (st.linkSince || st.startedAt || now);
-        if (!conn && waited > 6000 && st.linkTries < 3 && st.peer && st.peer.open && !st.peer.destroyed) {
-          st.linkTries++; st.linkSince = now; try { callPeer(st.hostPeer); } catch {}
-        } else if ((!conn && waited > 22000) || (conn && !conn.open && now - (st.connAt || now) > 16000)) {
+        if (!conn && st.linkTries < 3 && st.peer && st.peer.open && !st.peer.destroyed && (callUp || waited > 6000)) {
+          st.linkTries++; st.linkSince = now; st.connAt = now;
+          try { if (callUp) setupConn(st.peer.connect(st.hostPeer)); else callPeer(st.hostPeer); } catch {}
+        } else if (!callUp && ((!conn && waited > 22000) || (conn && !conn.open && now - (st.connAt || now) > 16000))) {
           setLink((l) => (l === 'lost' ? l : 'lost'));
         }
+        if (callUp) setLink((l) => (l === 'live' ? l : 'live'));
       }
     }, 4000);
     // Network watch: every 2s read RTT and packet loss per link; step video quality down fast, back up slowly. Audio is untouched.
