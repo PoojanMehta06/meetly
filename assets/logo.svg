@@ -9,9 +9,12 @@
     <rect x="0" y="0" width="1024" height="1024" rx="228" ry="228" fill="#0F8A85"/>
   </g>
   <g id="mark" fill="none" stroke-linecap="round" stroke-linejoin="round">
-    <!-- headphones: dome with a leg down beside each side of the M -->
-    <path d="M286 770 L286 520 A226 226 0 0 1 738 520 L738 770" stroke="#F4F1EA" stroke-width="96"/>
-    <!-- the M -->
+    <!-- headphones: a dome whose legs stop at shoulder height, so the lower
+         half of the M stands free below them. Measured from Poojan's
+         reference: arc outer width 1.50x the M's width, arc stroke 12.2% of
+         that width, legs ending 19% of the icon height above the M's baseline. -->
+    <path d="M259.5 534 L259.5 438 A252.5 252.5 0 0 1 764.5 438 L764.5 534" stroke="#F4F1EA" stroke-width="70"/>
+    <!-- the M, unchanged -->
     <path d="M372 770 L372 470 L512 620 L652 470 L652 770" stroke="#E5A74A" stroke-width="104"/>
   </g>
 </svg>
