@@ -16,7 +16,7 @@ import { loadPrefs } from '../settings.js';
 import { startPipCompositor, watchSpeaking } from '../pipCanvas.js';
 import { inviteLink } from '../utils.js';
 import { isApp, noShareReason } from '../native.js';
-import { ChatIcon, PeopleIcon, HandIcon, PollIcon, MicIcon } from './Icons.jsx';
+import { ChatIcon, PeopleIcon, HandIcon, PollIcon, MicIcon, FlipIcon } from './Icons.jsx';
 
 const PHONE = typeof window !== 'undefined' && window.matchMedia('(pointer: coarse)').matches && Math.min(window.screen.width, window.screen.height) < 820;
 const TITLES = { chat: 'Chat', people: 'People', polls: 'Polls', rooms: 'Breakout rooms', board: 'Whiteboard' };
@@ -204,12 +204,12 @@ export default function Room({ name, code, isHost: isHostProp, claim, stream, on
         <span className="role">{isHost ? 'Host' : 'Member'} - {people} here</span>
         {m.myRoom > 0 && <span className="role">Breakout room {m.myRoom}</span>}
         {m.sharing && <span className="presenting-banner">You are presenting <button className="btn small danger" onClick={m.stopShare}>Stop</button></span>}
-        {m.status === 'connecting' && <span className="muted">Connecting...</span>}{!isHost && m.link === 'connecting' && m.status === 'live' && !m.remotes[m.hostId] && <span className="muted">Reaching the host...</span>}{!PHONE && m.cam && <Select className="fxsel" label="Background effect" value={m.effect} onChange={m.chooseEffect} options={[{ value: 'none', label: 'Background: none' }, ...Object.entries(BACKGROUNDS).map(([k, v]) => ({ value: k, label: v }))]} />}
+        {m.status === 'connecting' && <span className="muted">Connecting...</span>}{!isHost && m.link === 'connecting' && m.status === 'live' && !m.remotes[m.hostId] && <span className="muted">Reaching the host...</span>}{m.cam && m.canFlip && <button className="btn small flipsel" onClick={m.flipCam} title="Switch camera" aria-label="Switch camera"><FlipIcon size={16} /> Switch</button>}{!PHONE && m.cam && <Select className="fxsel" label="Background effect" value={m.effect} onChange={m.chooseEffect} options={[{ value: 'none', label: 'Background: none' }, ...Object.entries(BACKGROUNDS).map(([k, v]) => ({ value: k, label: v }))]} />}
         {m.effErr && <span className="muted">{m.effErr}</span>}{m.effect !== 'none' && !m.effErr && m.effFps > 0 && <span className="muted">{m.effFps} fps</span>}
         <span style={{ marginLeft: 'auto' }}><SettingsButton live={{ isHost, hs: m.hs, setHs: m.setHs, }} /></span></div>
       <div className="stage">
         <Rail panel={open ? panel : ''} onPanel={choosePanel} pollBadge={openPolls} handsCount={handsCount} chatBadge={unread} roomsBadge={m.myRoom > 0 && !(open && panel === 'rooms') ? 1 : 0} />
-        <VideoGrid name={name} isHost={isHost} local={m.localView} mic={m.mic} cam={m.cam} sharing={m.sharing} hand={m.hand} remotes={m.remotes} hostId={m.hostId} hands={m.hands} canSee={m.canSee} netQ={m.netQ} />
+        <VideoGrid name={name} isHost={isHost} local={m.localView} mic={m.mic} cam={m.cam} sharing={m.sharing} hand={m.hand} remotes={m.remotes} hostId={m.hostId} hands={m.hands} canSee={m.canSee} netQ={m.netQ} mirror={m.facing !== 'environment'} onFlip={m.canFlip && m.cam ? m.flipCam : undefined} />
         {open && (
           <div className={docked ? 'dockwrap' : 'sheetwrap' + (closing ? ' out' : '')} onMouseDown={(e) => { if (!docked && e.target === e.currentTarget) closePanel(); }}>
           <aside className={docked ? 'side docked' + (closing ? ' out' : '') + (panel === 'board' ? ' bigdock' : '') : 'side sheet' + (panel === 'board' ? ' wide' : '')} role="dialog" aria-modal={docked ? undefined : 'true'} aria-label={TITLES[panel]}>
