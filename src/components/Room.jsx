@@ -186,7 +186,7 @@ export default function Room({ name, code, isHost: isHostProp, claim, stream, on
           <button className="btn big" onClick={onExit}>Leave</button></div>
       </div>
     );
-  if (!isHost && !m.isWaiting && m.link === 'lost')
+  if (!isHost && !m.isWaiting && m.link === 'lost' && !m.remotes[m.hostId])
     return (
       <div className="page center fade-in">
         <div className="card slide-up"><Brand /><h2>Could not reach the meeting</h2>
@@ -204,7 +204,7 @@ export default function Room({ name, code, isHost: isHostProp, claim, stream, on
         <span className="role">{isHost ? 'Host' : 'Member'} - {people} here</span>
         {m.myRoom > 0 && <span className="role">Breakout room {m.myRoom}</span>}
         {m.sharing && <span className="presenting-banner">You are presenting <button className="btn small danger" onClick={m.stopShare}>Stop</button></span>}
-        {m.status === 'connecting' && <span className="muted">Connecting...</span>}{!isHost && m.link === 'connecting' && m.status === 'live' && <span className="muted">Reaching the host...</span>}{!PHONE && m.cam && <Select className="fxsel" label="Background effect" value={m.effect} onChange={m.chooseEffect} options={[{ value: 'none', label: 'Background: none' }, ...Object.entries(BACKGROUNDS).map(([k, v]) => ({ value: k, label: v }))]} />}
+        {m.status === 'connecting' && <span className="muted">Connecting...</span>}{!isHost && m.link === 'connecting' && m.status === 'live' && !m.remotes[m.hostId] && <span className="muted">Reaching the host...</span>}{!PHONE && m.cam && <Select className="fxsel" label="Background effect" value={m.effect} onChange={m.chooseEffect} options={[{ value: 'none', label: 'Background: none' }, ...Object.entries(BACKGROUNDS).map(([k, v]) => ({ value: k, label: v }))]} />}
         {m.effErr && <span className="muted">{m.effErr}</span>}{m.effect !== 'none' && !m.effErr && m.effFps > 0 && <span className="muted">{m.effFps} fps</span>}
         <span style={{ marginLeft: 'auto' }}><SettingsButton live={{ isHost, hs: m.hs, setHs: m.setHs, }} /></span></div>
       <div className="stage">
