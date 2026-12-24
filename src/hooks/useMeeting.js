@@ -151,7 +151,21 @@ export default function useMeeting({ name, code, isHost: isHostProp, claim, stre
       c.on('data', (d) => {
         st.seen[c.peer] = Date.now();
         if (d.t === 'react') { if (typeof d.e === 'string' && d.e.length <= 8) addFloat(d.e, (st.names && st.names[c.peer]) || ''); return; }
-        if (d.t === 'hb') { if (d.name) patch(c.peer, { name: d.name, mic: d.mic, cam: d.cam }); return; }
+        if (d.t === 'hb') {
+          if (d.name) patch(c.peer, { name: d.name, mic: d.mic, cam: d.cam });
+          // The host's heartbeat carries the room's roster. Anyone missing from this browser's own
+          // links is dialled here, so every participant ends up connected to every other one even
+          // if a single join-time handshake was missed.
+          if (!st.isHost && Array.isArray(d.ids)) {
+            st.tried = st.tried || {}; const now = Date.now();
+            d.ids.forEach((id) => {
+              if (id === st.peer.id || id === st.hostPeer || st.conns[id] || st.calls[id]) return;
+              if (st.tried[id] && now - st.tried[id] < 15000) return;
+              st.tried[id] = now; try { callPeer(id); } catch {}
+            });
+          }
+          return;
+        }
         if (d.t === 'bye') { if (c.peer !== st.hostPeer) dropPeer(c.peer); return; }
         if (d.t === 'hi') {
           patch(c.peer, { name: d.name, mic: d.mic, cam: d.cam });
@@ -294,7 +308,7 @@ export default function useMeeting({ name, code, isHost: isHostProp, claim, stre
     st.callHost = () => { if (st.peer && st.peer.open && !st.peer.destroyed) { try { callPeer(st.hostPeer); } catch {} } };
 
     st.watch = setInterval(() => {
-      broadcast({ t: 'hb', name, mic: st.mic, cam: st.cam });
+      broadcast({ t: 'hb', name, mic: st.mic, cam: st.cam, ids: st.isHost ? Object.keys(st.conns) : undefined });
       const now = Date.now();
       // A big gap between ticks means this page was suspended: everyone looks silent only because we were asleep.
       const slept = st.lastTick && now - st.lastTick > 10000; st.lastTick = now;
@@ -430,7 +444,12 @@ export default function useMeeting({ name, code, isHost: isHostProp, claim, stre
           return;
         }
         setupConn(c);
-        if (st.isHost) c.on('open', () => c.send({ t: 'peers', ids: Object.keys(st.conns).filter((x) => x !== c.peer) }));
+        if (st.isHost) c.on('open', () => {
+          c.send({ t: 'peers', ids: Object.keys(st.conns).filter((x) => x !== c.peer) });
+          // Everyone already here is told about the newcomer too, so the mesh does not depend on
+          // one direction of dialling succeeding.
+          Object.values(st.conns).forEach((oc) => { if (oc !== c && oc.open) { try { oc.send({ t: 'peers', ids: [c.peer] }); } catch {} } });
+        });
       });
       peer.on('call', (call) => {
         if (st.isHost && st.mode !== 'open' && !st.conns[call.peer] && !st.admitted[call.peer]) {
