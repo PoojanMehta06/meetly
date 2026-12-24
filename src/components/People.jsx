@@ -32,7 +32,7 @@ export default function People({ onAttend, myId, canMod, cohosts, onCohost, mode
       {can('admit') && Object.keys(waiting).length > 0 && <div className="waitbox"><b>Waiting to join</b>
         {Object.entries(waiting).map(([id, w]) => <div className="person" key={id}><div className="pname">{w.name}</div><div className="pactions"><button className="btn small primary" onClick={() => onAdmit(id, true)}>Admit</button><button className="btn small danger" onClick={() => onAdmit(id, false)}>Deny</button></div></div>)}</div>}
       {raised > 0 && <div className="note">{raised} hand{raised === 1 ? '' : 's'} raised, first at the top.</div>}
-      {sorted.map((k) => (k === 'me' ? row('me', 'me', name, isHost, true, mic, cam) : row(k, k, remotes[k].name || 'Guest', k === hostId, false, remotes[k].mic !== false, remotes[k].cam !== false)))}
+      {sorted.map((k) => (k === 'me' ? row('me', 'me', name, isHost, true, mic, cam) : row(k, k, remotes[k].name || (k === hostId ? 'Host' : 'Guest'), k === hostId, false, remotes[k].mic !== false, remotes[k].cam !== false)))}
       {canMod && <p className="muted">Host controls work inside this app only. There is no server enforcing them.</p>}
     </div>
   );

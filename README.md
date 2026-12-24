@@ -8,6 +8,7 @@ A Google Meet style video meeting app built with React, Vite and WebRTC (PeerJS)
 
 ## Features
 - Start a room and get a code like `abc-defg-hij`. Join by code or invite link (`/?room=abc-defg-hij`).
+- Joining is never silent: a guest sees "Reaching the host..." until the link to the host is open, and if it cannot open they get a "Could not reach the meeting" card with Try again and a hint about in-app browsers, instead of an empty room.
 - Clean dark UI with one teal accent, a left tool rail and a control dock.
 - Lobby with camera preview, name, mic and camera toggles.
 - Full mesh video and audio, up to 12 people.
@@ -46,7 +47,7 @@ Build: `npm run build`. Deploy: `npx vercel deploy --prod` (`vercel.json` rewrit
 
 ## Known limits
 - Full mesh: every person connects to every other person. Comfortable for about 4 to 6 people, gets laggy toward 12.
-- No TURN server. Strict networks or some mobile data connections may fail to connect.
+- Peers find each other through the free public PeerJS cloud server, and PeerJS's own default ICE list (Google STUN plus the shared public `turn.peerjs.com` relay) is used as it comes. There is no TURN server of our own, so a strict network can still fail to connect; a Metered or Cloudflare TURN key in one place would make those networks work.
 - Host controls are enforced in the app only. There is no server, so a modified client could ignore them. Host handover and reclaim are app-level too: reclaim uses a token in the creator's browser localStorage, so it works from the same browser and device only. If the host closes the tab without choosing Leave, the meeting ends for everyone.
 - Video quality is limited by the mesh: each person uploads their video to every other person, so quality drops as the call grows. A server (SFU such as LiveKit) fixes this for big calls.
 - Peers find each other through the free public PeerJS cloud server.
@@ -98,6 +99,11 @@ MIT, see [LICENSE](LICENSE).
 - Friendly permission step in the lobby: nothing asks for mic or camera until you choose to. Allow asks with one tap, deny explains how to re-enable in the browser, and "Continue without" joins anyway.
 - Sounds: a soft chime when a hand goes up or down. No other UI sounds.
 - Transparent bare-figure icons (favicon, PWA, Apple touch). Android adaptive icons keep a background layer by design (the system masks them).
+
+## Ship 10
+- Joining by invite link can no longer fail silently. A guest whose link to the host never opens sees "Reaching the host...", the app retries the connection up to 3 times, and after about 20 seconds they get a "Could not reach the meeting" card with Try again and a note that in-app browsers (WhatsApp, Instagram) often cannot run a call. Before this, the guest landed in an empty meeting with no message.
+- The person waiting is shown by the name they typed, not "Guest": the name also travels with the media offer, so the host's waiting list is correct even when the data link has not opened yet.
+- The host's own tile is labelled "Host" on a guest's screen until the host's name arrives over the link.
 
 ## Settings
 The gear in the header opens Settings (it replaces the old theme toggle; the light/dark switch now lives inside it).
@@ -151,7 +157,9 @@ Demo faces are illustrated avatars, not real people.
 - Every 2 seconds each link is checked for round-trip time and packet loss. On loss above 5% or RTT above 400 ms, video steps down (resolution, then frame rate and bitrate) on that link only, in five levels. It steps back up slowly (about 10 seconds of clean stats per step). Audio is never reduced.
 - A tile shows "Fair" or "Weak connection" when that person's link is reduced.
 - If a link goes disconnected or failed, an ICE restart is tried, and the person is only dropped after about 10 seconds of failure.
-- There is no TURN relay (it needs an account). Very strict networks or long distances can still fail or lag. A free Metered or Cloudflare TURN key would fix most of those.
+- There is no TURN relay of our own (that needs an account). The app relies on the shared public PeerJS TURN that ships with the library. Very strict networks or long distances can still fail or lag. A free Metered or Cloudflare TURN key would fix most of those.
+- A guest whose link to the host never opens is told so: "Reaching the host..." in the top bar while it is trying, a retry every 6 seconds up to 3 times, and after about 20 seconds a "Could not reach the meeting" card with Try again, instead of sitting in an empty room. The host sees the name the person typed even when the data link never opened, because the name also travels with the media offer.
+- The host's tile is labelled "Host" on the guest's side until the host's own name arrives.
 - Lobby preview and camera now ask phones for an exact portrait 9:16 frame (falling back to ideal, then whatever the camera offers, always shown whole). The avatar and buttons no longer overlap in the camera-off preview.
 - Camera video is never cropped or zoomed: the app asks the camera only for a width hint (natural mode), and every tile, the lobby preview and the pinned view show the whole frame (object-fit: contain).
 

@@ -48,7 +48,7 @@ export default function Room({ name, code, isHost: isHostProp, claim, stream, on
   const [pipVideo, setPipVideo] = useState(false);
   const comp = useRef(null);
   const tilesRef = useRef(() => []);
-  tilesRef.current = () => [{ id: 'me', stream: m.localView, name, cam: m.cam, mic: m.mic, you: true }, ...Object.entries(m.remotes).map(([id, r]) => ({ id, stream: r.stream, name: r.name || 'Guest', cam: r.cam !== false, mic: r.mic !== false }))];
+  tilesRef.current = () => [{ id: 'me', stream: m.localView, name, cam: m.cam, mic: m.mic, you: true }, ...Object.entries(m.remotes).map(([id, r]) => ({ id, stream: r.stream, name: r.name || (id === m.hostId ? 'Host' : 'Guest'), cam: r.cam !== false, mic: r.mic !== false }))];
   const hasDocPip = typeof window !== 'undefined' && !!(window.documentPictureInPicture && window.documentPictureInPicture.requestWindow);
   useEffect(() => { if (!pipWin) return undefined; return watchSpeaking(() => tilesRef.current(), setPipSpk); }, [pipWin]);
   const ensureComp = () => { if (!comp.current) comp.current = startPipCompositor(() => tilesRef.current()); return comp.current; };
@@ -186,6 +186,17 @@ export default function Room({ name, code, isHost: isHostProp, claim, stream, on
           <button className="btn big" onClick={onExit}>Leave</button></div>
       </div>
     );
+  if (!isHost && !m.isWaiting && m.link === 'lost')
+    return (
+      <div className="page center fade-in">
+        <div className="card slide-up"><Brand /><h2>Could not reach the meeting</h2>
+          <p className="muted">The invite link is fine, but this browser could not open the call to the host. That is usually the network or a firewall on one side. If you opened this link inside WhatsApp, Instagram or another app's browser, open it in Chrome or Safari instead - those built-in browsers often cannot run a call.</p>
+          <div className="stack">
+            <button className="btn primary big" onClick={m.retryLink}>Try again</button>
+            <button className="btn big" onClick={onExit}>Back to home</button>
+          </div></div>
+      </div>
+    );
   return (
     <div className="room fade-in">
       <div className="roomtop"><Brand />
@@ -193,7 +204,7 @@ export default function Room({ name, code, isHost: isHostProp, claim, stream, on
         <span className="role">{isHost ? 'Host' : 'Member'} - {people} here</span>
         {m.myRoom > 0 && <span className="role">Breakout room {m.myRoom}</span>}
         {m.sharing && <span className="presenting-banner">You are presenting <button className="btn small danger" onClick={m.stopShare}>Stop</button></span>}
-        {m.status === 'connecting' && <span className="muted">Connecting...</span>}{!PHONE && m.cam && <Select className="fxsel" label="Background effect" value={m.effect} onChange={m.chooseEffect} options={[{ value: 'none', label: 'Background: none' }, ...Object.entries(BACKGROUNDS).map(([k, v]) => ({ value: k, label: v }))]} />}
+        {m.status === 'connecting' && <span className="muted">Connecting...</span>}{!isHost && m.link === 'connecting' && m.status === 'live' && <span className="muted">Reaching the host...</span>}{!PHONE && m.cam && <Select className="fxsel" label="Background effect" value={m.effect} onChange={m.chooseEffect} options={[{ value: 'none', label: 'Background: none' }, ...Object.entries(BACKGROUNDS).map(([k, v]) => ({ value: k, label: v }))]} />}
         {m.effErr && <span className="muted">{m.effErr}</span>}{m.effect !== 'none' && !m.effErr && m.effFps > 0 && <span className="muted">{m.effFps} fps</span>}
         <span style={{ marginLeft: 'auto' }}><SettingsButton live={{ isHost, hs: m.hs, setHs: m.setHs, }} /></span></div>
       <div className="stage">
@@ -204,7 +215,7 @@ export default function Room({ name, code, isHost: isHostProp, claim, stream, on
           <aside className={docked ? 'side docked' + (closing ? ' out' : '') + (panel === 'board' ? ' bigdock' : '') : 'side sheet' + (panel === 'board' ? ' wide' : '')} role="dialog" aria-modal={docked ? undefined : 'true'} aria-label={TITLES[panel]}>
             <div className="sidehead">{TITLES[panel]}{panel === 'people' ? ` (${people})` : ''}
               <button className="linkbtn" onClick={closePanel}>Close</button></div>
-            {panel === 'board' && <Whiteboard strokes={m.wb} canDraw={m.canDraw()} isHost={isHost} canMod={m.canMod} allow={m.wbAllow} onStroke={m.wbStroke} onClear={m.wbClear} onAllow={m.wbSetAllow} onUndo={m.wbUndo} onRedo={m.wbRedo} canRedo={m.wbRedoLen > 0} who={(id) => (id === 'me' ? 'You' : (m.remotes[id] && m.remotes[id].name) || 'Guest')} />}
+            {panel === 'board' && <Whiteboard strokes={m.wb} canDraw={m.canDraw()} isHost={isHost} canMod={m.canMod} allow={m.wbAllow} onStroke={m.wbStroke} onClear={m.wbClear} onAllow={m.wbSetAllow} onUndo={m.wbUndo} onRedo={m.wbRedo} canRedo={m.wbRedoLen > 0} who={(id) => (id === 'me' ? 'You' : (m.remotes[id] && m.remotes[id].name) || (id === m.hostId ? 'Host' : 'Guest'))} />}
             {panel === 'chat' && (m.canChat() ? <Chat messages={m.messages} onSend={m.sendMessage} onFile={m.sendFile} /> : <div className="note" style={{ margin: 16 }}>The host turned chat off for this meeting.</div>)}
             {panel === 'people' && <People onAttend={m.downloadAttendance} myId={m.myId} canMod={m.canMod} cohosts={m.cohosts} onCohost={m.setCohost} mode={m.mode} onMode={m.setMode} waiting={m.waiting} onAdmit={m.admit} name={name} isHost={isHost} remotes={m.remotes} hostId={m.hostId} mic={m.mic} cam={m.cam} actions={m.actions} hands={m.hands} onLower={m.lowerHand} reqs={m.reqs} onAsk={m.askUser} can={m.can} hs={m.hs} />}
             {panel === 'polls' && <Polls polls={m.polls} isHost={isHost} myId={m.myId} onCreate={m.createPoll} onVote={m.votePoll} onClose={m.closePoll} />}
@@ -220,7 +231,7 @@ export default function Room({ name, code, isHost: isHostProp, claim, stream, on
       {pipWin && createPortal(
         <div className="pipgrid">
           <PipTile stream={m.localView} name="You" mic={m.mic} cam={m.cam} mirror speaking={pipSpk.has('me')} />
-          {Object.entries(m.remotes).map(([id, r]) => <PipTile key={id} stream={r.stream} name={r.name || 'Guest'} mic={r.mic !== false} cam={r.cam !== false} speaking={pipSpk.has(id)} />)}
+          {Object.entries(m.remotes).map(([id, r]) => <PipTile key={id} stream={r.stream} name={r.name || (id === m.hostId ? 'Host' : 'Guest')} mic={r.mic !== false} cam={r.cam !== false} speaking={pipSpk.has(id)} />)}
         </div>,
         pipWin.document.body
       )}

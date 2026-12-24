@@ -41,7 +41,7 @@ export default function VideoGrid({ name, isHost, local, mic, cam, sharing, hand
 
   const tiles = [
     { id: 'me', el: (k, cls, st) => <VideoTile key={k} cls={cls} style={st} onAspect={(v) => setAsp(k, v)} pinned={pin === k} onPin={() => setPin(pin === k ? null : k)} mirror stream={local} name={name + ' (You)'} muted isHost={isHost} mic={mic} cam={sharing ? true : cam} sharing={sharing} hand={hand} /> },
-    ...vis.map(([id, r]) => ({ id, el: (k, cls, st) => <VideoTile key={k} cls={cls} style={st} onAspect={(v) => setAsp(k, v)} pinned={pin === k} onPin={() => setPin(pin === k ? null : k)} net={netQ[id]} stream={r.stream} name={r.name || 'Guest'} isHost={id === hostId} mic={r.mic !== false} cam={r.sharing ? true : r.cam !== false} sharing={!!r.sharing} hand={!!hands[id]} /> })),
+    ...vis.map(([id, r]) => ({ id, el: (k, cls, st) => <VideoTile key={k} cls={cls} style={st} onAspect={(v) => setAsp(k, v)} pinned={pin === k} onPin={() => setPin(pin === k ? null : k)} net={netQ[id]} stream={r.stream} name={r.name || (id === hostId ? 'Host' : 'Guest')} isHost={id === hostId} mic={r.mic !== false} cam={r.sharing ? true : r.cam !== false} sharing={!!r.sharing} hand={!!hands[id]} /> })),
   ];
 
   if (anyShare && n > 1) {
@@ -51,7 +51,7 @@ export default function VideoGrid({ name, isHost, local, mic, cam, sharing, hand
       <div className="grid has-share" style={style}>
         <VideoTile stream={local} name={name + ' (You)'} muted isHost={isHost} mic={mic} cam={sharing ? true : cam} sharing={sharing} hand={hand} style={sharing ? big : undefined} />
         {vis.map(([id, r]) => (
-          <VideoTile key={id} stream={r.stream} name={r.name || 'Guest'} isHost={id === hostId} mic={r.mic !== false} cam={r.sharing ? true : r.cam !== false} sharing={!!r.sharing} hand={!!hands[id]} style={r.sharing ? big : undefined} />
+          <VideoTile key={id} stream={r.stream} name={r.name || (id === hostId ? 'Host' : 'Guest')} isHost={id === hostId} mic={r.mic !== false} cam={r.sharing ? true : r.cam !== false} sharing={!!r.sharing} hand={!!hands[id]} style={r.sharing ? big : undefined} />
         ))}
       </div>
     );
