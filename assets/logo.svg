@@ -1,1 +1,17 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><g fill="none" stroke="#2AA79A" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="8" width="56" height="48" rx="16"/><path d="M21 44C21 37 26 35 32 35S43 37 43 44"/></g><circle cx="32" cy="25.5" r="5.5" fill="#E5A74A"/></svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+  <!--
+    Meetly mark, direction 01 "Rounded geometric", as chosen by Poojan.
+    One source for every icon: the plate is #plate, the artwork is #mark.
+    The icon pipeline hides #plate for layers that need the mark on its own
+    (adaptive foreground, maskable, splash) and keeps it for the tile icons.
+  -->
+  <g id="plate">
+    <rect x="0" y="0" width="1024" height="1024" rx="228" ry="228" fill="#0F8A85"/>
+  </g>
+  <g id="mark" fill="none" stroke-linecap="round" stroke-linejoin="round">
+    <!-- headphones: dome with a leg down beside each side of the M -->
+    <path d="M286 770 L286 520 A226 226 0 0 1 738 520 L738 770" stroke="#F4F1EA" stroke-width="96"/>
+    <!-- the M -->
+    <path d="M372 770 L372 470 L512 620 L652 470 L652 770" stroke="#E5A74A" stroke-width="104"/>
+  </g>
+</svg>
