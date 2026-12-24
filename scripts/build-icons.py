@@ -132,5 +132,9 @@ html,body{{margin:0;padding:0;background:{DARK};width:{w}px;height:{h}px;overflo
         "--force-device-scale-factor=1", f"--window-size={w},{h}", f"--screenshot={f}", "file://" + p)
     print(f"  {f}  {w}x{h}  splash")
 
+# --- favicon.svg is the source vector itself, so it can never drift ----------
+shutil.copyfile(SRC, "public/favicon.svg")
+print(f"  public/favicon.svg  copied from {SRC}")
+
 shutil.rmtree(TMP, ignore_errors=True)
 print(f"icons regenerated from {SRC}")
