@@ -18,7 +18,7 @@ function chime(up) {
       o.type = 'sine'; o.frequency.value = f;
       const s = t0 + i * 0.1;
       g.gain.setValueAtTime(0.0001, s);
-      g.gain.exponentialRampToValueAtTime(0.06, s + 0.02);
+      g.gain.exponentialRampToValueAtTime(0.8, s + 0.02);
       g.gain.exponentialRampToValueAtTime(0.0001, s + 0.3);
       o.connect(g); g.connect(ac.destination); o.start(s); o.stop(s + 0.32);
     });
@@ -40,6 +40,8 @@ export default function useMeeting({ name, code, isHost: isHostProp, claim, stre
   const [mic, setMic] = useState(() => stream.getAudioTracks().some((t) => t.enabled));
   const [cam, setCam] = useState(() => stream.getVideoTracks().some((t) => t.enabled));
   const [localView, setLocalView] = useState(stream);
+  const [facing, setFacing] = useState('user');
+  const [canFlip, setCanFlip] = useState(false);
   const [sharing, setSharing] = useState(false);
   const [netQ, setNetQ] = useState({});
   const [effect, setEffect] = useState('none');
@@ -527,6 +529,36 @@ export default function useMeeting({ name, code, isHost: isHostProp, claim, stre
     st['b' + kind] = false;
   };
   S.current.toggleDev = toggleDevice;
+  // A phone with more than one camera can switch front/back while the call runs. The old track is
+  // stopped and a fresh one takes its place in the local stream and in every sender, so the far
+  // side simply sees the other camera and nobody drops or rejoins. Mirroring follows the lens.
+  const flipCam = async () => {
+    const st = S.current;
+    if (st.bfacing || !st.cam || st.screen) return;
+    st.bfacing = true;
+    const next = (st.facing || 'user') === 'environment' ? 'user' : 'environment';
+    try {
+      const t = await getTrack('video', next);
+      if (t) {
+        st.facing = next; setFacing(next);
+        stream.getVideoTracks().forEach((x) => { try { x.stop(); } catch {} stream.removeTrack(x); });
+        stream.addTrack(t);
+        swapTrack('video', t);
+        setLocalView(stream);
+        if (effect && effect !== 'none') chooseEffect(effect);
+        setTimeout(applyQuality, 400);
+      }
+    } catch { /* that camera is not available; stay on the current one */ }
+    st.bfacing = false;
+  };
+  S.current.flipCam = flipCam;
+  useEffect(() => {
+    let dead = false;
+    const scan = async () => { try { const ds = await navigator.mediaDevices.enumerateDevices(); const n = ds.filter((d) => d.kind === 'videoinput').length; if (!dead) setCanFlip(n > 1); } catch {} };
+    scan();
+    try { navigator.mediaDevices.addEventListener('devicechange', scan); } catch {}
+    return () => { dead = true; try { navigator.mediaDevices.removeEventListener('devicechange', scan); } catch {} };
+  }, []);
   // Phone rotated: get a fresh camera frame in the new orientation (the tiles then follow the new real size).
   useEffect(() => {
     const phone = window.matchMedia('(pointer: coarse)').matches && Math.min(window.screen.width, window.screen.height) < 820;
@@ -842,5 +874,5 @@ export default function useMeeting({ name, code, isHost: isHostProp, claim, stre
   const moveToRoom = (id, n) => { if (!S.current.isHost) return; const a = { ...S.current.rooms }; if (n) a[id] = n; else delete a[id]; S.current.rooms = a; bcast({ t: 'bo', assign: a }); bump(); };
   const closeRooms = () => { if (!S.current.isHost) return; S.current.rooms = {}; bcast({ t: 'bo', assign: {} }); bump(); };
   const sv = S.current;
-  return { link, retryLink, netQ, effect, effFps, effErr, chooseEffect, hs: sv.hs, can, setHs, canChat, micLocked: !!sv.lockMic && !sv.mic, requestShare, answerShareReq, startGrantedShare, shareReqs: sv.shareReqs, shareGrant: !!sv.shareOk, shareAsked: !!sv.shareAsked, shareDenied: sv.shareDenied || 0, wb: sv.wb, wbAllow: sv.wbAllow, canDraw, wbOpen, wbOpenPing: sv.wbOpenPing || 0, wbStroke, wbClear, wbSetAllow, wbUndo, wbRedo: wbRedoFn, wbRedoLen: (sv.wbRedo || []).length, myIdWb: myId, setOnBoard: (f) => { S.current.onBoard = f; }, downloadAttendance, mode: sv.mode, waiting: sv.waiting, isWaiting: sv.isWaiting, canMod, cohosts: sv.cohosts, admit, setMode, setCohost, floats, react, setRoomsMap, moveToRoom, leaveAsHost, nextHostName: (() => { const id = nextHostId(); return id && remotes[id] ? remotes[id].name || 'Guest' : ''; })(), ask, answerAsk, askUser, reqs: S.current.reqs, hands: sv.hands, hand: sv.hand, toggleHand, lowerHand, polls: sv.polls, createPoll, votePoll, closePoll, myId, rooms: sv.rooms, myRoom, canSee, splitRooms, visitRoom, closeRooms, sendFile, localView, sharing, startShare, stopShare, remotes, messages, mic, cam, status, endReason, hostId: S.current.hostPeer, isHost: S.current.isHost, toggleMic, toggleCam, sendMessage, actions, endForAll };
+  return { link, retryLink, netQ, effect, effFps, effErr, chooseEffect, hs: sv.hs, can, setHs, canChat, micLocked: !!sv.lockMic && !sv.mic, requestShare, answerShareReq, startGrantedShare, shareReqs: sv.shareReqs, shareGrant: !!sv.shareOk, shareAsked: !!sv.shareAsked, shareDenied: sv.shareDenied || 0, wb: sv.wb, wbAllow: sv.wbAllow, canDraw, wbOpen, wbOpenPing: sv.wbOpenPing || 0, wbStroke, wbClear, wbSetAllow, wbUndo, wbRedo: wbRedoFn, wbRedoLen: (sv.wbRedo || []).length, myIdWb: myId, setOnBoard: (f) => { S.current.onBoard = f; }, downloadAttendance, mode: sv.mode, waiting: sv.waiting, isWaiting: sv.isWaiting, canMod, cohosts: sv.cohosts, admit, setMode, setCohost, floats, react, setRoomsMap, moveToRoom, leaveAsHost, nextHostName: (() => { const id = nextHostId(); return id && remotes[id] ? remotes[id].name || 'Guest' : ''; })(), ask, answerAsk, askUser, reqs: S.current.reqs, hands: sv.hands, hand: sv.hand, toggleHand, lowerHand, polls: sv.polls, createPoll, votePoll, closePoll, myId, rooms: sv.rooms, myRoom, canSee, splitRooms, visitRoom, closeRooms, sendFile, localView, sharing, startShare, stopShare, remotes, messages, mic, cam, status, endReason, hostId: S.current.hostPeer, isHost: S.current.isHost, toggleMic, toggleCam, facing, canFlip, flipCam, sendMessage, actions, endForAll };
 }
