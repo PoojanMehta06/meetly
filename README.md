@@ -177,6 +177,13 @@ Demo faces are illustrated avatars, not real people.
 - Lobby preview and camera now ask phones for an exact portrait 9:16 frame (falling back to ideal, then whatever the camera offers, always shown whole). The avatar and buttons no longer overlap in the camera-off preview.
 - Camera video is never cropped or zoomed: the app asks the camera only for a width hint (natural mode), and every tile, the lobby preview and the pinned view show the whole frame (object-fit: contain).
 
+### Participants, rejoining and devices
+- Each browser keeps a device id (localStorage) and a per-tab instance id (sessionStorage). Both travel with the join and with every heartbeat, so a person is recognised across a rejoin instead of appearing twice.
+- A rejoin from the same tab replaces the old entry at once; a rejoin from the same browser replaces it once the old entry has been quiet for 3 seconds. A second live tab in the same browser is left alone rather than fighting the first.
+- A breakout room assignment follows the person across a rejoin: the host re-broadcasts the assignment when a participant is replaced.
+- A redial never stacks a second connection on top of a live one. A dial that has not connected after 6 seconds is retried, and a call that stays dead for 25 seconds is dropped, so a half-broken link cannot leave a frozen tile or a ghost in the list.
+- Choosing a different camera while the camera is off keeps it off: the choice is remembered and used the next time the camera is turned on. Previously the new camera started sending video while every control still said the camera was off.
+
 ### Reload safety
 Pull-to-refresh and overscroll bounce are disabled. During a call the browser asks before closing or reloading, and standalone mode blocks F5/Ctrl+R. If the page reloads anyway, the app rejoins the same room with the same name and mic/camera state. This uses only this tab's sessionStorage; nothing is sent to a server.
 

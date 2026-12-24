@@ -26,6 +26,29 @@ function chime(up) {
   } catch {}
 }
 
+// A stable id for this browser, kept in localStorage. It is not the connection id: the connection id changes
+// on every rejoin, which is why a phone that dropped and came back used to appear twice. Two live tabs share
+// this id on purpose, so it is only used to replace an entry that has gone quiet, never a live one.
+const DEV_KEY = 'meetly-dev';
+const deviceId = () => {
+  try {
+    let v = localStorage.getItem(DEV_KEY);
+    if (!v) { v = Math.random().toString(36).slice(2, 10); localStorage.setItem(DEV_KEY, v); }
+    return v;
+  } catch { return ''; }
+};
+
+// A per-tab id, kept in sessionStorage. It survives a reload of the same tab and dies with the tab, so a
+// reload is recognised as the same participant while a second tab stays a separate one.
+const INST_KEY = 'meetly-inst';
+const instanceId = () => {
+  try {
+    let v = sessionStorage.getItem(INST_KEY);
+    if (!v) { v = Math.random().toString(36).slice(2, 10); sessionStorage.setItem(INST_KEY, v); }
+    return v;
+  } catch { return ''; }
+};
+
 const MAX_PEOPLE = 12;
 const MAX_FILE = 10 * 1024 * 1024; // 10 MB
 
@@ -61,7 +84,7 @@ export default function useMeeting({ name, code, isHost: isHostProp, claim, stre
   // these so nobody is left sitting in an empty meeting wondering why nobody is there.
   const [link, setLink] = useState('connecting');
   const hostId = peerIdFor(code);
-  const S = useRef({ isHost: isHostProp, hostPeer: peerIdFor(code), peer: null, conns: {}, calls: {}, left: false, mic: true, cam: true, out: stream, screen: null, hands: {}, reqs: {}, hand: false, polls: [], rooms: {}, wb: [], wbAllow: false, wbPts: 0, attend: [], hs: isHostProp ? loadPrefs().host : cleanHs(DEFAULT_HS), mode: isHostProp ? modeOf(loadPrefs().host) : 'open', shareReqs: {}, admitted: {}, waiting: {}, cohosts: new Set(), isWaiting: false, hostUp: false, linkTries: 0, linkSince: 0, connAt: 0 });
+  const S = useRef({ isHost: isHostProp, hostPeer: peerIdFor(code), peer: null, conns: {}, calls: {}, left: false, mic: true, cam: true, out: stream, screen: null, hands: {}, reqs: {}, hand: false, polls: [], rooms: {}, wb: [], wbAllow: false, wbPts: 0, attend: [], hs: isHostProp ? loadPrefs().host : cleanHs(DEFAULT_HS), mode: isHostProp ? modeOf(loadPrefs().host) : 'open', shareReqs: {}, admitted: {}, waiting: {}, cohosts: new Set(), isWaiting: false, hostUp: false, dev: deviceId(), inst: instanceId(), linkTries: 0, linkSince: 0, connAt: 0 });
   const bump = () => setTick((x) => x + 1);
 
   // A guest who can see the host in the participant list is in the meeting, whatever the data link is doing.
@@ -150,14 +173,41 @@ export default function useMeeting({ name, code, isHost: isHostProp, claim, stre
         setLink((l) => (l === 'waiting' ? l : 'waiting'));
       }
     };
+    // Identity, not the connection id, decides who a participant is. The connection id changes on every
+    // rejoin, which is why a phone that dropped and came back used to appear twice. A rejoin from the same
+    // tab (same instance id) replaces the old entry at once; a rejoin from the same browser after a drop
+    // (same device id, older entry gone quiet) replaces it too. The breakout room follows the person.
+    st.ident = (id, d) => {
+      if (!d || (!d.dev && !d.inst)) return;
+      st.ids = st.ids || {};
+      st.ids[id] = { dev: d.dev || '', inst: d.inst || '' };
+      const mine = st.ids[id];
+      Object.keys(st.ids).forEach((other) => {
+        if (other === id || !st.ids[other]) return;
+        const o = st.ids[other];
+        const sameTab = !!(mine.inst && o.inst && mine.inst === o.inst);
+        const sameDev = !!(mine.dev && o.dev && mine.dev === o.dev);
+        if (!sameTab && !sameDev) return;
+        const quiet = !st.seen[other] || Date.now() - st.seen[other] > (sameTab ? 0 : 3000);
+        if (!quiet) return;
+        const room = st.rooms[other];
+        st.ids[other] = null;
+        try { dropPeer(other); } catch {}
+        if (room && !st.rooms[id]) { st.rooms[id] = room; if (st.isHost) bcast({ t: 'bo', assign: st.rooms }); }
+      });
+    };
+
     const setupConn = (c) => {
       st.conns[c.peer] = c;
-      c.on('open', () => { if (c.peer === st.hostPeer && !st.isHost) { st.hostUp = true; st.linkTries = 0; setLink('live'); } c.send({ t: 'hi', name, mic: st.mic, cam: st.cam, hand: st.hand, hts: st.handTs }); c.send({ t: 'sync', polls: st.polls, rooms: st.isHost ? st.rooms : undefined, wb: st.isHost ? st.wb : undefined, wbAllow: st.isHost ? st.wbAllow : undefined, mode: st.isHost ? st.mode : undefined, cohosts: st.isHost ? [...st.cohosts] : undefined, hs: st.isHost ? st.hs : undefined }); if (st.screen) c.send({ t: 'share', on: true }); });
+      c.on('open', () => { if (c.peer === st.hostPeer && !st.isHost) { st.hostUp = true; st.linkTries = 0; setLink('live'); } c.send({ t: 'hi', name, mic: st.mic, cam: st.cam, hand: st.hand, hts: st.handTs, dev: st.dev, inst: st.inst }); c.send({ t: 'sync', polls: st.polls, rooms: st.isHost ? st.rooms : undefined, wb: st.isHost ? st.wb : undefined, wbAllow: st.isHost ? st.wbAllow : undefined, mode: st.isHost ? st.mode : undefined, cohosts: st.isHost ? [...st.cohosts] : undefined, hs: st.isHost ? st.hs : undefined }); if (st.screen) c.send({ t: 'share', on: true }); });
       c.on('data', (d) => {
         st.seen[c.peer] = Date.now();
         if (d.t === 'react') { if (typeof d.e === 'string' && d.e.length <= 8) addFloat(d.e, (st.names && st.names[c.peer]) || ''); return; }
         if (d.t === 'hb') {
           st.away = st.away || {}; st.away[c.peer] = !!d.away;
+          // Same browser, different connection: if the older entry has gone quiet it is a ghost from a drop or
+          // a rejoin, so it is removed rather than left as a second copy of the same person.
+          st.ident(c.peer, d);
           if (d.name) patch(c.peer, { name: d.name, mic: d.mic, cam: d.cam });
           // The host's heartbeat carries the room's roster. Anyone missing from this browser's own
           // links is dialled here, so every participant ends up connected to every other one even
@@ -166,7 +216,7 @@ export default function useMeeting({ name, code, isHost: isHostProp, claim, stre
             st.tried = st.tried || {}; const now = Date.now();
             d.ids.forEach((id) => {
               if (id === st.peer.id || id === st.hostPeer || st.conns[id] || st.calls[id]) return;
-              if (st.tried[id] && now - st.tried[id] < 15000) return;
+              if (st.tried[id] && now - st.tried[id] < 6000) return;
               st.tried[id] = now; try { callPeer(id); } catch {}
             });
           }
@@ -174,6 +224,7 @@ export default function useMeeting({ name, code, isHost: isHostProp, claim, stre
         }
         if (d.t === 'bye') { if (c.peer !== st.hostPeer) dropPeer(c.peer); return; }
         if (d.t === 'hi') {
+          st.ident(c.peer, d);
           patch(c.peer, { name: d.name, mic: d.mic, cam: d.cam });
           if (!st.attend.some((x) => x.id === c.peer && !x.left)) st.attend.push({ id: c.peer, name: String(d.name || 'Guest').slice(0, 40), joined: Date.now() });
           if (d.hand) st.hands[c.peer] = d.hts || Date.now();
@@ -296,17 +347,29 @@ export default function useMeeting({ name, code, isHost: isHostProp, claim, stre
           }
         }
       });
-      c.on('close', () => dropPeer(c.peer));
-      c.on('error', () => dropPeer(c.peer));
+      c.on('close', () => { if (st.conns[c.peer] === c) dropPeer(c.peer); });
+      c.on('error', () => { if (st.conns[c.peer] === c) dropPeer(c.peer); });
       const pc = () => c.peerConnection;
       const iv = setInterval(() => { const x = pc(); if (x && (x.iceConnectionState === 'failed' || x.iceConnectionState === 'closed')) { st.failT = st.failT || {}; const k = c.peer; if (x.iceConnectionState === 'closed' || (st.failT[k] && Date.now() - st.failT[k] > 10000)) { clearInterval(iv); dropPeer(c.peer); } else if (!st.failT[k]) st.failT[k] = Date.now(); } else if (st.failT) delete st.failT[c.peer]; if (st.conns[c.peer] !== c) clearInterval(iv); }, 2000);
     };
 
     const callPeer = (id) => {
+      const old = st.conns[id];
+      const prev = st.calls[id];
+      const ppc = prev && prev.peerConnection;
+      const state = ppc && ppc.connectionState;
+      const age = Date.now() - ((st.dialAt && st.dialAt[id]) || 0);
+      // A live pair is left alone. A dial that is still negotiating gets a few seconds to finish; anything
+      // else is torn down first, because stacking a second connection on top of a dead one leaves the old
+      // close handler free to remove the new entry mid-call.
+      if (old && old.open && (state === 'connected' || (state === 'connecting' && age < 8000))) return;
+      if (prev) { try { prev.close(); } catch {} delete st.calls[id]; }
+      if (old) { try { old.close(); } catch {} delete st.conns[id]; }
+      st.dialAt = st.dialAt || {}; st.dialAt[id] = Date.now();
       st.connAt = Date.now();
       setupConn(st.peer.connect(id));
       const call = st.peer.call(id, st.mk(st.screen), { metadata: { name } });
-      call.on('close', () => dropPeer(id));
+      call.on('close', () => { if (st.calls[id] === call) dropPeer(id); });
       st.calls[id] = call;
       call.on('stream', (s) => { patch(id, { stream: s }); setTimeout(applyQuality, 800); });
     };
@@ -314,7 +377,7 @@ export default function useMeeting({ name, code, isHost: isHostProp, claim, stre
     st.callHost = () => { if (st.peer && st.peer.open && !st.peer.destroyed) { try { callPeer(st.hostPeer); } catch {} } };
 
     st.watch = setInterval(() => {
-      broadcast({ t: 'hb', name, mic: st.mic, cam: st.cam, away: document.visibilityState !== 'visible', ids: st.isHost ? Object.keys(st.conns) : undefined });
+      broadcast({ t: 'hb', name, mic: st.mic, cam: st.cam, away: document.visibilityState !== 'visible', dev: st.dev, inst: st.inst, ids: st.isHost ? Object.keys(st.conns) : undefined });
       const now = Date.now();
       // A big gap between ticks means this page was suspended: everyone looks silent only because we were asleep.
       const slept = st.lastTick && now - st.lastTick > 10000; st.lastTick = now;
@@ -331,6 +394,27 @@ export default function useMeeting({ name, code, isHost: isHostProp, claim, stre
         if (id === st.hostPeer && !st.isHost) { st.hostUp = false; setLink((l) => (l === 'waiting' ? l : 'waiting')); return; }
         dropPeer(id);
       });
+      // Media health, not just signalling. A connection can stay open while its call never delivered a
+      // stream, or dies without closing: the person then sits on a frozen tile that never goes away. Redial
+      // once the call has had its chance, and let go if it stays dead past the grace, so a weak link cannot
+      // leave a ghost behind.
+      if (!st.isWaiting && document.visibilityState === 'visible') {
+        st.bad = st.bad || {}; st.lastRedial = st.lastRedial || {};
+        Object.keys(st.conns).forEach((id) => {
+          if (id === st.hostPeer) return;
+          const call = st.calls[id];
+          const pc = call && call.peerConnection;
+          if (pc && pc.connectionState === 'connected') { delete st.bad[id]; return; }
+          if (!st.bad[id]) st.bad[id] = now;
+          const dead = now - st.bad[id];
+          if (dead > 25000) { delete st.bad[id]; dropPeer(id); return; }
+          if (dead > 6000 && now - st.lastRedial[id] > 5000) {
+            st.lastRedial[id] = now;
+            if (st.tried) delete st.tried[id];
+            try { callPeer(id); } catch {}
+          }
+        });
+      }
       // Guest: if the link to the host never opened (or dropped), retry it, then say so plainly instead of
       // leaving the person in an empty room. A lost offer is retried; a link that stays closed is reported.
       if (!st.isHost && !st.left && !st.isWaiting && !st.hostUp) {
@@ -421,7 +505,7 @@ export default function useMeeting({ name, code, isHost: isHostProp, claim, stre
     const onVis = () => { st.announce(); if (document.visibilityState === 'visible') st.resume(); };
     const onBack = () => st.resume();
     document.addEventListener('visibilitychange', onVis);
-    st.announce = () => { try { broadcast({ t: 'hb', name, mic: st.mic, cam: st.cam, away: document.visibilityState !== 'visible', ids: st.isHost ? Object.keys(st.conns) : undefined }); } catch {} }; window.addEventListener('pageshow', onBack); window.addEventListener('online', onBack); window.addEventListener('focus', onBack);
+    st.announce = () => { try { broadcast({ t: 'hb', name, mic: st.mic, cam: st.cam, away: document.visibilityState !== 'visible', dev: st.dev, inst: st.inst, ids: st.isHost ? Object.keys(st.conns) : undefined }); } catch {} }; window.addEventListener('pageshow', onBack); window.addEventListener('online', onBack); window.addEventListener('focus', onBack);
     st.unbye = () => { document.removeEventListener('visibilitychange', onVis); window.removeEventListener('pageshow', onBack); window.removeEventListener('online', onBack); window.removeEventListener('focus', onBack); };
     // Join desk: after a host handover the new host also registers the public code id, so the code keeps working.
     st.deskTries = 0;
@@ -570,7 +654,8 @@ export default function useMeeting({ name, code, isHost: isHostProp, claim, stre
         else { const t = await getTrack('audio'); stream.addTrack(t); swapTrack('audio', t); }
         st.mic = true; setMic(true);
       } else {
-        const t = await getTrack('video');
+        // The camera picked while it was off is the one to open now.
+        const t = await getTrack('video', st.facing || 'user', (picked && picked.video) || undefined);
         stream.addTrack(t);
         swapTrack('video', t);
         st.cam = true; setCam(true);
@@ -609,6 +694,9 @@ export default function useMeeting({ name, code, isHost: isHostProp, claim, stre
   const pickDevice = async (kind, id) => {
     const st = S.current;
     if (!id || st['bpick' + kind]) return;
+    // A camera chosen while the camera is off is remembered, not opened. Opening it here put a live video
+    // track into every call while the button, the tile and the state broadcast all still said camera off.
+    if (kind === 'video' && !st.cam) { setPicked((p) => ({ ...p, video: id })); return; }
     st['bpick' + kind] = true;
     try {
       const t = await getTrack(kind, st.facing || 'user', id);
