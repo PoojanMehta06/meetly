@@ -5,6 +5,7 @@ import Peer from 'peerjs';
 import { peerIdFor } from '../utils.js';
 import { loadPrefs, cleanHs, DEFAULT_HS, modeOf } from '../settings.js';
 import { isApp, startNativeShare, callServiceStart, callServiceStop } from '../native.js';
+import { loadIceServers } from '../ice.js';
 
 // The app's only sound: a soft two-note chime, rising for hand raise, falling for lower.
 let chimeAc = null;
@@ -382,10 +383,21 @@ export default function useMeeting({ name, code, isHost: isHostProp, claim, stre
           if (bad) { st.good[pid] = 0; if (lv < 4) { st.ql[pid] = lv + 1; changed = true; } }
           else if (loss < 0.02 && rtt < 250) { st.good[pid] = (st.good[pid] || 0) + 1; if (lv > 0 && st.good[pid] >= 5) { st.ql[pid] = lv - 1; st.good[pid] = 0; changed = true; } }
           q[pid] = (st.ql[pid] || 0) >= 3 || pc.iceConnectionState === 'disconnected' ? 'weak' : (st.ql[pid] || 0) >= 1 ? 'fair' : 'good';
-          // ICE restart: give a broken link a chance to recover before the peer is dropped
+          // ICE restart: give a broken link a chance to recover before the peer is dropped. A link that has
+          // already failed one restart is pushed onto the relay only, which is what gets two networks that
+          // cannot reach each other directly (two carriers, a locked-down office) talking at all.
           if (pc.iceConnectionState === 'disconnected' || pc.iceConnectionState === 'failed') {
-            if (!st.ice[pid] || Date.now() - st.ice[pid] > 8000) { st.ice[pid] = Date.now(); try { pc.restartIce && pc.restartIce(); } catch {} }
-          }
+            if (!st.ice[pid] || Date.now() - st.ice[pid] > 8000) {
+              st.ice[pid] = Date.now();
+              st.iceTries = st.iceTries || {}; st.iceTries[pid] = (st.iceTries[pid] || 0) + 1;
+              try {
+                if (st.iceTries[pid] >= 2 && st.iceSrv && st.iceSrv.length) {
+                  const cfg = pc.getConfiguration(); cfg.iceTransportPolicy = 'relay'; pc.setConfiguration(cfg);
+                }
+                pc.restartIce && pc.restartIce();
+              } catch {}
+            }
+          } else if (st.iceTries && st.iceTries[pid]) delete st.iceTries[pid];
         } catch {}
       }
       setNetQ((o) => (JSON.stringify(o) === JSON.stringify(q) ? o : q));
@@ -415,7 +427,7 @@ export default function useMeeting({ name, code, isHost: isHostProp, claim, stre
     st.deskTries = 0;
     const startDesk = () => {
       if (st.desk || st.peer.id === hostId) return;
-      const desk = new Peer(hostId);
+      const desk = new Peer(hostId, st.iceSrv && st.iceSrv.length ? { config: { iceServers: st.iceSrv } } : {});
       st.desk = desk;
       desk.on('connection', (c) => {
         c.on('open', () => {
@@ -433,7 +445,10 @@ export default function useMeeting({ name, code, isHost: isHostProp, claim, stre
       });
     };
     const boot = (mode) => {
-      const peer = mode === 'member' ? new Peer() : new Peer(hostId);
+      // TURN when the deployment has a key: relay candidates are gathered from the very first connection,
+      // which is what lets two networks that cannot reach each other directly still make the call.
+      const cfg = st.iceSrv && st.iceSrv.length ? { config: { iceServers: st.iceSrv } } : {};
+      const peer = mode === 'member' ? new Peer(cfg) : new Peer(hostId, cfg);
       st.peer = peer;
       const retrySignal = () => { if (st.left || st.peer !== peer || peer.destroyed) return; if (peer.disconnected) { try { peer.reconnect(); } catch {} setTimeout(retrySignal, 3000); } };
       peer.on('disconnected', () => { if (st.opened) setTimeout(retrySignal, 800); });
@@ -510,7 +525,13 @@ export default function useMeeting({ name, code, isHost: isHostProp, claim, stre
         else if (e.type === 'network' || e.type === 'server-error' || e.type === 'socket-error') { if (st.opened) setTimeout(retrySignal, 2000); else finish('Could not reach the meeting server. Check your internet and try again.'); }
       });
     };
-    boot(st.isHost ? 'host' : claim ? 'claim' : 'member');
+    // Credentials first (capped at 1.5s, null when no key is configured), then the peer, so the first
+    // connection already has the relay instead of only the ones built after a retry.
+    (async () => {
+      st.iceSrv = await loadIceServers();
+      if (st.left) return;
+      boot(st.isHost ? 'host' : claim ? 'claim' : 'member');
+    })();
 
     return () => { if (!st.handover) { try { st.bye && st.bye(); } catch {} } st.unbye && st.unbye(); if (st.screen) { try { st.screen.stop(); } catch {} st.screen = null; } clearInterval(st.watch); clearInterval(st.netw); st.left = true; if (isApp()) callServiceStop(); try { st.peer.destroy(); } catch {} if (st.desk) { try { st.desk.destroy(); } catch {} st.desk = null; } st.conns = {}; st.calls = {}; };
   }, [name, code, isHostProp, claim, stream]);
