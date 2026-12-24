@@ -104,6 +104,7 @@ MIT, see [LICENSE](LICENSE).
 - Joining by invite link can no longer fail silently. A guest whose link to the host never opens sees "Reaching the host...", the app retries the connection up to 3 times, and after about 20 seconds they get a "Could not reach the meeting" card with Try again and a note that in-app browsers (WhatsApp, Instagram) often cannot run a call. Before this, the guest landed in an empty meeting with no message.
 - The person waiting is shown by the name they typed, not "Guest": the name also travels with the media offer, so the host's waiting list is correct even when the data link has not opened yet.
 - The host's own tile is labelled "Host" on a guest's screen until the host's name arrives over the link.
+- A connected call to the host counts as being in the meeting: a guest whose media link is up is never shown the "Could not reach the meeting" card, and the link is rebuilt the moment the host admits them rather than only on the next retry.
 
 ## Settings
 The gear in the header opens Settings (it replaces the old theme toggle; the light/dark switch now lives inside it).
