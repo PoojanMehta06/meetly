@@ -60,7 +60,9 @@ export default function useMeeting({ name, code, isHost: isHostProp, claim, stre
   const S = useRef({ isHost: isHostProp, hostPeer: peerIdFor(code), peer: null, conns: {}, calls: {}, left: false, mic: true, cam: true, out: stream, screen: null, hands: {}, reqs: {}, hand: false, polls: [], rooms: {}, wb: [], wbAllow: false, wbPts: 0, attend: [], hs: isHostProp ? loadPrefs().host : cleanHs(DEFAULT_HS), mode: isHostProp ? modeOf(loadPrefs().host) : 'open', shareReqs: {}, admitted: {}, waiting: {}, cohosts: new Set(), isWaiting: false, hostUp: false, linkTries: 0, linkSince: 0, connAt: 0 });
   const bump = () => setTick((x) => x + 1);
 
-  const patch = (id, p) => { if (p.name) (S.current.names = S.current.names || {})[id] = p.name; setRemotes((r) => ({ ...r, [id]: { ...(r[id] || {}), ...p } })); };
+  // A guest who can see the host in the participant list is in the meeting, whatever the data link is doing.
+  // So the host turning up clears the "Reaching the host..." state at once instead of waiting on a channel.
+  const patch = (id, p) => { if (p.name) (S.current.names = S.current.names || {})[id] = p.name; setRemotes((r) => ({ ...r, [id]: { ...(r[id] || {}), ...p } })); if (id === S.current.hostPeer && !S.current.isHost && !S.current.isWaiting) setLink('live'); };
   const patchName = (id, n) => n || 'Guest';
   const finish = (reason) => { if (S.current.done) return; S.current.done = true; setEndReason(reason); setStatus('ended'); };
   useEffect(() => { window.meetlyLeave = () => { try { const st = S.current; if (st.isHost) Object.values(st.conns).forEach((c) => c.open && c.send({ t: 'end' })); else finish('You left the call.'); } catch {} }; return () => { delete window.meetlyLeave; }; }, []);
