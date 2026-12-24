@@ -41,6 +41,7 @@ export default function useMeeting({ name, code, isHost: isHostProp, claim, stre
   const [cam, setCam] = useState(() => stream.getVideoTracks().some((t) => t.enabled));
   const [localView, setLocalView] = useState(stream);
   const [facing, setFacing] = useState('user');
+  const isTouch = typeof window !== 'undefined' && !!(window.matchMedia && window.matchMedia('(pointer: coarse)').matches);
   const [canFlip, setCanFlip] = useState(false);
   const [sharing, setSharing] = useState(false);
   const [netQ, setNetQ] = useState({});
@@ -582,13 +583,71 @@ export default function useMeeting({ name, code, isHost: isHostProp, claim, stre
     st.bfacing = false;
   };
   S.current.flipCam = flipCam;
+  // Choosing another physical mic or camera mid-call. The new track replaces the old one in the local
+  // stream and in every sender, so the far side sees the change and nobody drops or rejoins.
+  const pickDevice = async (kind, id) => {
+    const st = S.current;
+    if (!id || st['bpick' + kind]) return;
+    st['bpick' + kind] = true;
+    try {
+      const t = await getTrack(kind, st.facing || 'user', id);
+      if (t) {
+        if (kind === 'video') {
+          stream.getVideoTracks().forEach((x) => { try { x.stop(); } catch {} stream.removeTrack(x); });
+          stream.addTrack(t); swapTrack('video', t); setLocalView(stream);
+          if (effect && effect !== 'none') chooseEffect(effect);
+          setTimeout(applyQuality, 400);
+        } else {
+          t.enabled = st.mic;
+          stream.getAudioTracks().forEach((x) => { try { x.stop(); } catch {} stream.removeTrack(x); });
+          stream.addTrack(t); swapTrack('audio', t);
+        }
+        setPicked((p) => ({ ...p, [kind]: id }));
+        bcast({ t: 'state', mic: st.mic, cam: st.cam });
+      }
+    } catch { /* device gone or refused */ }
+    st['bpick' + kind] = false;
+  };
+  S.current.pickDevice = pickDevice;
+  // Device lists, and which one is live. Only pointer-first machines get the pickers: a phone has
+  // one mic and its camera choice is the flip, not a list of camera ids.
+  const [devs, setDevs] = useState({ mics: [], cams: [] });
+  const [picked, setPicked] = useState({ audio: '', video: '' });
   useEffect(() => {
     let dead = false;
-    const scan = async () => { try { const ds = await navigator.mediaDevices.enumerateDevices(); const n = ds.filter((d) => d.kind === 'videoinput').length; if (!dead) setCanFlip(n > 1); } catch {} };
+    const scan = async () => {
+      try {
+        const ds = await navigator.mediaDevices.enumerateDevices();
+        if (dead) return;
+        const name = (d, i, kind) => (d.label || '').trim() || (kind === 'audio' ? `Microphone ${i + 1}` : `Camera ${i + 1}`);
+        setDevs({
+          mics: ds.filter((d) => d.kind === 'audioinput').map((d, i) => ({ id: d.deviceId, label: name(d, i, 'audio') })),
+          cams: ds.filter((d) => d.kind === 'videoinput').map((d, i) => ({ id: d.deviceId, label: name(d, i, 'video') })),
+        });
+      } catch { /* no device list available */ }
+    };
     scan();
     try { navigator.mediaDevices.addEventListener('devicechange', scan); } catch {}
     return () => { dead = true; try { navigator.mediaDevices.removeEventListener('devicechange', scan); } catch {} };
-  }, []);
+  }, [cam, mic]);
+  // Mark the device that is actually live, so the list shows the current one before anything is picked.
+  useEffect(() => {
+    const id = (t) => { try { return (t && t.getSettings && t.getSettings().deviceId) || ''; } catch { return ''; } };
+    const a = id(stream.getAudioTracks()[0]); const v = id(stream.getVideoTracks()[0]);
+    setPicked((p) => ({ audio: p.audio || a, video: p.video || v }));
+  }, [cam, mic]);
+  // Flip belongs to touch devices only, and only when a real back lens exists. A laptop with two
+  // webcams reports two video inputs too, so the camera track's own capabilities decide.
+  useEffect(() => {
+    if (!isTouch || !cam) { setCanFlip(false); return undefined; }
+    const t = stream.getVideoTracks()[0];
+    let fm = null;
+    try { fm = t && t.getCapabilities ? t.getCapabilities().facingMode : null; } catch {}
+    if (Array.isArray(fm)) { setCanFlip(fm.includes('environment')); return undefined; }
+    let dead = false;
+    navigator.mediaDevices.enumerateDevices().then((ds) => { if (!dead) setCanFlip(ds.filter((d) => d.kind === 'videoinput').length > 1); }).catch(() => {});
+    return () => { dead = true; };
+  }, [cam, isTouch]);
   // Phone rotated: get a fresh camera frame in the new orientation (the tiles then follow the new real size).
   useEffect(() => {
     const phone = window.matchMedia('(pointer: coarse)').matches && Math.min(window.screen.width, window.screen.height) < 820;
@@ -904,5 +963,5 @@ export default function useMeeting({ name, code, isHost: isHostProp, claim, stre
   const moveToRoom = (id, n) => { if (!S.current.isHost) return; const a = { ...S.current.rooms }; if (n) a[id] = n; else delete a[id]; S.current.rooms = a; bcast({ t: 'bo', assign: a }); bump(); };
   const closeRooms = () => { if (!S.current.isHost) return; S.current.rooms = {}; bcast({ t: 'bo', assign: {} }); bump(); };
   const sv = S.current;
-  return { link, retryLink, netQ, effect, effFps, effErr, chooseEffect, hs: sv.hs, can, setHs, canChat, micLocked: !!sv.lockMic && !sv.mic, requestShare, answerShareReq, startGrantedShare, shareReqs: sv.shareReqs, shareGrant: !!sv.shareOk, shareAsked: !!sv.shareAsked, shareDenied: sv.shareDenied || 0, wb: sv.wb, wbAllow: sv.wbAllow, canDraw, wbOpen, wbOpenPing: sv.wbOpenPing || 0, wbStroke, wbClear, wbSetAllow, wbUndo, wbRedo: wbRedoFn, wbRedoLen: (sv.wbRedo || []).length, myIdWb: myId, setOnBoard: (f) => { S.current.onBoard = f; }, downloadAttendance, mode: sv.mode, waiting: sv.waiting, isWaiting: sv.isWaiting, canMod, cohosts: sv.cohosts, admit, setMode, setCohost, floats, react, setRoomsMap, moveToRoom, leaveAsHost, nextHostName: (() => { const id = nextHostId(); return id && remotes[id] ? remotes[id].name || 'Guest' : ''; })(), ask, answerAsk, askUser, reqs: S.current.reqs, hands: sv.hands, hand: sv.hand, toggleHand, lowerHand, polls: sv.polls, createPoll, votePoll, closePoll, myId, rooms: sv.rooms, myRoom, canSee, splitRooms, visitRoom, closeRooms, sendFile, localView, sharing, startShare, stopShare, remotes, messages, mic, cam, status, endReason, hostId: S.current.hostPeer, isHost: S.current.isHost, toggleMic, toggleCam, facing, canFlip, flipCam, sendMessage, actions, endForAll };
+  return { link, retryLink, netQ, effect, effFps, effErr, chooseEffect, hs: sv.hs, can, setHs, canChat, micLocked: !!sv.lockMic && !sv.mic, requestShare, answerShareReq, startGrantedShare, shareReqs: sv.shareReqs, shareGrant: !!sv.shareOk, shareAsked: !!sv.shareAsked, shareDenied: sv.shareDenied || 0, wb: sv.wb, wbAllow: sv.wbAllow, canDraw, wbOpen, wbOpenPing: sv.wbOpenPing || 0, wbStroke, wbClear, wbSetAllow, wbUndo, wbRedo: wbRedoFn, wbRedoLen: (sv.wbRedo || []).length, myIdWb: myId, setOnBoard: (f) => { S.current.onBoard = f; }, downloadAttendance, mode: sv.mode, waiting: sv.waiting, isWaiting: sv.isWaiting, canMod, cohosts: sv.cohosts, admit, setMode, setCohost, floats, react, setRoomsMap, moveToRoom, leaveAsHost, nextHostName: (() => { const id = nextHostId(); return id && remotes[id] ? remotes[id].name || 'Guest' : ''; })(), ask, answerAsk, askUser, reqs: S.current.reqs, hands: sv.hands, hand: sv.hand, toggleHand, lowerHand, polls: sv.polls, createPoll, votePoll, closePoll, myId, rooms: sv.rooms, myRoom, canSee, splitRooms, visitRoom, closeRooms, sendFile, localView, sharing, startShare, stopShare, remotes, messages, mic, cam, status, endReason, hostId: S.current.hostPeer, isHost: S.current.isHost, toggleMic, toggleCam, facing, canFlip, flipCam, isTouch, devs, picked, pickDevice, sendMessage, actions, endForAll };
 }

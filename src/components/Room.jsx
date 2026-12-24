@@ -30,6 +30,7 @@ export default function Room({ name, code, isHost: isHostProp, claim, stream, on
   const closePanel = () => { if (closing) return; setClosing(true); setTimeout(() => { setOpen(false); setClosing(false); }, 170); };
   const [copied, setCopied] = useState(false);
   const [confirmEnd, setConfirmEnd] = useState(false);
+  const [backAsk, setBackAsk] = useState(false);
   // Android app back button: close the open panel or dialog first, otherwise ask before leaving.
   const backRef = useRef(null);
   backRef.current = () => { if (confirmEnd) { setConfirmEnd(false); return true; } if (open) { closePanel(); return true; } setConfirmEnd(true); return true; };
@@ -49,6 +50,18 @@ export default function Room({ name, code, isHost: isHostProp, claim, stream, on
   const comp = useRef(null);
   const tilesRef = useRef(() => []);
   tilesRef.current = () => [{ id: 'me', stream: m.localView, name, cam: m.cam, mic: m.mic, you: true }, ...Object.entries(m.remotes).map(([id, r]) => ({ id, stream: r.stream, name: r.name || (id === m.hostId ? 'Host' : 'Guest'), cam: r.cam !== false, mic: r.mic !== false }))];
+  // Browser back and the Android swipe-back gesture would navigate away and end the call. One guard entry is
+  // pushed when the room opens, so a back gesture lands here instead: it asks, and Stay re-arms the same guard
+  // so a second back asks again. Outside a call no guard is present, so normal back navigation is untouched.
+  useEffect(() => {
+    const arm = () => { try { history.pushState({ meetlyCall: 1 }, ''); } catch {} };
+    arm();
+    const onPop = () => setBackAsk(true);
+    window.addEventListener('popstate', onPop);
+    return () => window.removeEventListener('popstate', onPop);
+  }, []);
+  const stayInCall = () => { setBackAsk(false); try { history.pushState({ meetlyCall: 1 }, ''); } catch {} };
+  const leaveFromBack = () => { setBackAsk(false); if (isHost) setConfirmEnd(true); else onExit(); };
   const hasDocPip = typeof window !== 'undefined' && !!(window.documentPictureInPicture && window.documentPictureInPicture.requestWindow);
   useEffect(() => { if (!pipWin) return undefined; return watchSpeaking(() => tilesRef.current(), setPipSpk); }, [pipWin]);
   const ensureComp = () => { if (!comp.current) comp.current = startPipCompositor(() => tilesRef.current()); return comp.current; };
@@ -227,6 +240,7 @@ export default function Room({ name, code, isHost: isHostProp, claim, stream, on
       )}
       <Dock onReact={m.react} canShare={canShare} onNoShare={() => pop(noShareReason(), 'ask')} mic={m.mic} cam={m.cam} isHost={isHost} sharing={m.sharing} onShare={async () => { const r = await m.requestShare(); if (typeof r === 'string') pop(r, 'ask'); }} 
         hand={m.hand} onHand={m.toggleHand} onMic={m.toggleMic} onCam={m.toggleCam}
+        micList={m.isTouch ? null : m.devs.mics} camList={m.isTouch ? null : m.devs.cams} micId={m.picked.audio} camId={m.picked.video} onPickDevice={m.pickDevice}
         onEnd={() => (isHost ? setConfirmEnd(true) : onExit())} />
       {Object.entries(m.shareReqs).map(([id, n]) => (
         <div className="askbar slide-up" role="alert" key={id}>
@@ -239,6 +253,15 @@ export default function Room({ name, code, isHost: isHostProp, claim, stream, on
         <div className="askbar slide-up" role="alert"><span>You can present now.</span><button className="btn primary small" onClick={async () => { const r = await m.startGrantedShare(); if (typeof r === 'string') pop(r, 'ask'); }}>Share screen</button></div>
       )}
       {m.micLocked && <div className="askbar slide-up" role="status"><span>The host muted you. Raise a hand to ask to speak.</span><button className="btn small" onClick={m.toggleHand}>{m.hand ? 'Hand raised' : 'Raise hand'}</button></div>}
+      {backAsk && (
+        <div className="overlay fade-in"><div className="card slide-up">
+          <h2>Leave the meeting?</h2>
+          <p className="muted">The back button would take you out of the call. Stay keeps you in exactly as you are.</p>
+          <div className="stack">
+            <button className="btn primary" onClick={stayInCall}>Stay</button>
+            <button className="btn danger" onClick={leaveFromBack}>Leave</button></div>
+        </div></div>
+      )}
       {confirmEnd && (
         <div className="overlay fade-in"><div className="card slide-up">
           <h2>Leave or end?</h2>
