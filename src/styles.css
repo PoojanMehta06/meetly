@@ -476,3 +476,7 @@ body{touch-action:manipulation}
 .modal{animation:sheetfade .18s ease both}
 .modal>.card{animation:sheetpop .26s cubic-bezier(.2,.9,.3,1.12) both}
 @media (prefers-reduced-motion:reduce){.mselist,.modal,.modal>.card,.side.docked.out{animation:none}}
+
+/* Waiting for the host: a standing notice, never a dead end. The room stays usable underneath. */
+.waitbar{display:inline-flex;align-items:center;gap:8px;font-size:13px;color:var(--primary);background:rgba(15,138,133,.12);border:1px solid rgba(15,138,133,.35);padding:4px 10px;border-radius:999px}
+.waitbar .btn{padding:4px 10px;font-size:12px}
