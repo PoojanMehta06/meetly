@@ -6,7 +6,7 @@ export default function Rooms({ isHost, rooms, myRoom, people, hostId, remotes =
   const [mode, setMode] = useState('auto');
   const [draft, setDraft] = useState({});
   const ids = Object.keys(remotes);
-  const nm = (id) => (remotes[id] && remotes[id].name) || 'Guest';
+  const nm = (id) => (remotes[id] && remotes[id].name) || (id === hostId ? 'Host' : 'Guest');
   const maxRoom = Math.max(n, ...Object.values(rooms).filter(Boolean), 1);
   const active = Object.keys(rooms).some((k) => k !== hostId);
   const nums = [...new Set(Object.entries(rooms).filter(([k]) => k !== hostId).map(([, v]) => v))].sort();
