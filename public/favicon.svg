@@ -1,7 +1,20 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
-  <rect x="0" y="0" width="64" height="64" rx="14.25" fill="#0F8A85"/>
-  <g fill="none" stroke-linecap="round" stroke-linejoin="round">
-    <path d="M17.9 48.1 L17.9 32.5 A14.1 14.1 0 0 1 46.1 32.5 L46.1 48.1" stroke="#F4F1EA" stroke-width="6"/>
-    <path d="M23.25 48.1 L23.25 29.4 L32 38.75 L40.75 29.4 L40.75 48.1" stroke="#E5A74A" stroke-width="6.5"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+  <!--
+    Meetly mark, direction 01 "Rounded geometric", as chosen by Poojan.
+    One source for every icon: the plate is #plate, the artwork is #mark.
+    The icon pipeline hides #plate for layers that need the mark on its own
+    (adaptive foreground, maskable, splash) and keeps it for the tile icons.
+  -->
+  <g id="plate">
+    <rect x="0" y="0" width="1024" height="1024" rx="228" ry="228" fill="#0F8A85"/>
+  </g>
+  <g id="mark" fill="none" stroke-linecap="round" stroke-linejoin="round">
+    <!-- headphones: a dome whose legs stop at shoulder height, so the lower
+         half of the M stands free below them. Measured from Poojan's
+         reference: arc outer width 1.50x the M's width, arc stroke 12.2% of
+         that width, legs ending 19% of the icon height above the M's baseline. -->
+    <path d="M259.5 534 L259.5 438 A252.5 252.5 0 0 1 764.5 438 L764.5 534" stroke="#F4F1EA" stroke-width="70"/>
+    <!-- the M, unchanged -->
+    <path d="M372 770 L372 470 L512 620 L652 470 L652 770" stroke="#E5A74A" stroke-width="104"/>
   </g>
 </svg>
