@@ -15,11 +15,11 @@ export const BoardIcon = (p) => <P {...p}><path d="M3 17.3V21h3.7l10.9-10.9-3.7-
 export const RoomsIcon = (p) => <P {...p}><path d="M3 3h8v8H3zm10 0h8v8h-8zM3 13h8v8H3zm10 0h8v8h-8z"/></P>;
 export const Logo = ({ size = 32 }) => (
   <svg width={size} height={size} viewBox="0 0 64 64" aria-hidden="true">
-    <g fill="none" stroke="var(--logo-a)" strokeWidth="4.5" strokeLinecap="round" strokeLinejoin="round">
-      <rect x="4" y="8" width="56" height="48" rx="16" />
-      <path transform="translate(0 1)" d="M21 43C21 36 26 34 32 34S43 36 43 43" />
+    <rect x="0" y="0" width="64" height="64" rx="14.25" fill="#0F8A85" />
+    <g fill="none" strokeLinecap="round" strokeLinejoin="round">
+      <path d="M17.875 48.125 L17.875 32.5 A14.125 14.125 0 0 1 46.125 32.5 L46.125 48.125" stroke="#F4F1EA" strokeWidth="6" />
+      <path d="M23.25 48.125 L23.25 29.375 L32 38.75 L40.75 29.375 L40.75 48.125" stroke="#E5A74A" strokeWidth="6.5" />
     </g>
-    <circle cx="32" cy="25.5" r="5.5" fill="var(--logo-b)" />
   </svg>
 );
 export const PipIcon = ({ size = 22 }) => (
