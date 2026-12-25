@@ -101,7 +101,7 @@ export default function useMeeting({ name, code, isHost: isHostProp, claim, stre
   const [link, setLink] = useState('connecting'); // connecting | live | waiting | reconnecting
   const [devErr, setDevErr] = useState('');
   const hostId = peerIdFor(code);
-  const S = useRef({ isHost: isHostProp, hostPeer: peerIdFor(code), peer: null, conns: {}, calls: {}, left: false, mic: true, cam: true, out: stream, screen: null, hands: {}, reqs: {}, hand: false, polls: [], rooms: {}, wb: [], wbAllow: false, wbPts: 0, attend: [], hs: isHostProp ? loadPrefs().host : cleanHs(DEFAULT_HS), mode: isHostProp ? modeOf(loadPrefs().host) : 'open', shareReqs: {}, admitted: {}, waiting: {}, cohosts: new Set(), isWaiting: false, hostUp: false, dev: deviceId(), inst: instanceId(), linkTries: 0, linkSince: 0, connAt: 0 });
+  const S = useRef({ isHost: isHostProp, hostPeer: peerIdFor(code), peer: null, conns: {}, calls: {}, left: false, mic: true, cam: true, out: stream, screen: null, hands: {}, reqs: {}, hand: false, polls: [], rooms: {}, wb: [], wbAllow: false, wbPts: 0, wbPage: 0, wbLasers: {}, attend: [], hs: isHostProp ? loadPrefs().host : cleanHs(DEFAULT_HS), mode: isHostProp ? modeOf(loadPrefs().host) : 'open', shareReqs: {}, admitted: {}, waiting: {}, cohosts: new Set(), isWaiting: false, hostUp: false, dev: deviceId(), inst: instanceId(), linkTries: 0, linkSince: 0, connAt: 0 });
   const bump = () => setTick((x) => x + 1);
 
   // A guest who can see the host in the participant list is in the meeting, whatever the data link is doing.
@@ -229,7 +229,7 @@ export default function useMeeting({ name, code, isHost: isHostProp, claim, stre
     st.markHostGone = markHostGone;
     const setupConn = (c) => {
       st.conns[c.peer] = c;
-      c.on('open', () => { if (c.peer === st.hostPeer && !st.isHost) { st.hostUp = true; st.linkTries = 0; st.hostGoneAt = 0; setLink('live'); patch(c.peer, { reconnecting: false }); } c.send({ t: 'hi', name, mic: st.mic, cam: st.cam, hand: st.hand, hts: st.handTs, dev: st.dev, inst: st.inst }); c.send({ t: 'sync', log: st.isHost ? (st.log || []).slice(-30) : undefined, polls: st.polls, rooms: st.isHost ? st.rooms : undefined, wb: st.isHost ? st.wb : undefined, wbAllow: st.isHost ? st.wbAllow : undefined, mode: st.isHost ? st.mode : undefined, cohosts: st.isHost ? [...st.cohosts] : undefined, hs: st.isHost ? st.hs : undefined }); if (st.screen) c.send({ t: 'share', on: true }); });
+      c.on('open', () => { if (c.peer === st.hostPeer && !st.isHost) { st.hostUp = true; st.linkTries = 0; st.hostGoneAt = 0; setLink('live'); patch(c.peer, { reconnecting: false }); } c.send({ t: 'hi', name, mic: st.mic, cam: st.cam, hand: st.hand, hts: st.handTs, dev: st.dev, inst: st.inst }); c.send({ t: 'sync', log: st.isHost ? (st.log || []).slice(-30) : undefined, polls: st.polls, rooms: st.isHost ? st.rooms : undefined, wb: st.isHost ? st.wb : undefined, wbAllow: st.isHost ? st.wbAllow : undefined, wbPage: st.isHost ? st.wbPage : undefined, mode: st.isHost ? st.mode : undefined, cohosts: st.isHost ? [...st.cohosts] : undefined, hs: st.isHost ? st.hs : undefined }); if (st.screen) c.send({ t: 'share', on: true }); });
       c.on('data', (d) => {
         st.seen[c.peer] = Date.now();
         if (d.t === 'react') { if (typeof d.e === 'string' && d.e.length <= 8) addFloat(d.e, (st.names && st.names[c.peer]) || '', c.peer); return; }
@@ -299,7 +299,8 @@ export default function useMeeting({ name, code, isHost: isHostProp, claim, stre
           if (c.peer === st.hostPeer && d.rooms) st.rooms = d.rooms;
           if (c.peer === st.hostPeer && d.mode) st.mode = d.mode;
           if (c.peer === st.hostPeer && typeof d.wbAllow === 'boolean') st.wbAllow = d.wbAllow;
-          if (c.peer === st.hostPeer && Array.isArray(d.wb) && !st.wb.length) { st.wb = d.wb.slice(0, 800).map((x) => ({ ...x, by: x.by === 'me' ? c.peer : x.by })); st.wbPts = st.wb.reduce((n, x) => n + x.pts.length, 0); }
+          if (c.peer === st.hostPeer && typeof d.wbPage === 'number') st.wbPage = Math.max(0, Math.min(20, d.wbPage | 0));
+          if (c.peer === st.hostPeer && Array.isArray(d.wb) && !st.wb.length) { st.wb = d.wb.slice(0, 800).map((x) => ({ ...x, by: x.by === 'me' ? c.peer : x.by })); st.wbPts = st.wb.reduce((n, x) => n + (x.pts ? x.pts.length : 0), 0); if (typeof d.wbPage === 'number') st.wbPage = Math.max(0, Math.min(20, d.wbPage | 0)); st.wbVer = (st.wbVer || 0) + 1; }
           if (c.peer === st.hostPeer && Array.isArray(d.cohosts)) st.cohosts = new Set(d.cohosts.map(String));
           if (c.peer === st.hostPeer && d.hs) { st.hs = cleanHs(d.hs); if (st.hs.selfUnmute) st.lockMic = false; }
           bump();
@@ -362,6 +363,27 @@ export default function useMeeting({ name, code, isHost: isHostProp, claim, stre
         else if (d.t === 'wbclear') { if (c.peer === st.hostPeer || st.cohosts.has(c.peer)) { st.wb = []; st.wbPts = 0; bump(); } }
         else if (d.t === 'wbundo') { const i = st.wb.findIndex((x) => x.id === d.id && x.by === c.peer); if (i >= 0) { st.wbPts -= st.wb[i].pts.length; st.wb.splice(i, 1); bump(); } }
         else if (d.t === 'wballow') { if (c.peer === st.hostPeer) { st.wbAllow = !!d.on; bump(); } }
+        else if (d.t === 'wbi') {
+          // Shapes, text and images arrive whole rather than as points. Everything is clamped to the board
+          // and to sane limits, because it comes off the wire from another browser.
+          const ok = st.wbAllow || c.peer === st.hostPeer || st.cohosts.has(c.peer);
+          const it = d.item;
+          if (ok && it && typeof it.id === 'string' && st.wb.length < 600) {
+            const num = (v, lo, hi) => Math.min(hi, Math.max(lo, +v || 0));
+            const kind = it.k === 'shape' || it.k === 'text' || it.k === 'image' ? it.k : null;
+            if (kind && !st.wb.some((x) => x.id === it.id)) {
+              const base = { id: it.id.slice(0, 40), k: kind, by: c.peer, pg: num(it.pg, 0, 20) | 0, c: /^#[0-9a-f]{6}$/i.test(it.c) ? it.c : '#111111' };
+              let item = null;
+              if (kind === 'shape') item = { ...base, shape: ['rect', 'ellipse', 'line', 'arrow'].includes(it.shape) ? it.shape : 'rect', w: num(it.w, 1, 40), x1: num(it.x1, 0, 1), y1: num(it.y1, 0, 1), x2: num(it.x2, 0, 1), y2: num(it.y2, 0, 1) };
+              if (kind === 'text') item = { ...base, x: num(it.x, 0, 1), y: num(it.y, 0, 1), size: num(it.size, 10, 96), text: String(it.text || '').slice(0, 500) };
+              if (kind === 'image' && typeof it.src === 'string' && /^data:image\/(png|jpeg|webp);base64,/.test(it.src) && it.src.length < 700000) item = { ...base, src: it.src, x: num(it.x, 0, 1), y: num(it.y, 0, 1), w: num(it.w, 0.02, 1), h: num(it.h, 0.02, 1) };
+              if (item) { st.wb.push(item); st.wbVer = (st.wbVer || 0) + 1; bump(); if (st.onBoard) st.onBoard(c.peer); }
+            }
+          }
+        }
+        else if (d.t === 'wbdel') { const i = st.wb.findIndex((x) => x.id === d.id && x.by === c.peer); if (i >= 0) { st.wb.splice(i, 1); st.wbVer = (st.wbVer || 0) + 1; bump(); } }
+        else if (d.t === 'wbpg') { const ok = st.wbAllow || c.peer === st.hostPeer || st.cohosts.has(c.peer); if (ok) { st.wbPage = Math.max(0, Math.min(20, +d.pg || 0)); bump(); } }
+        else if (d.t === 'wbl') { if (d.on) { st.wbLasers = { ...st.wbLasers, [c.peer]: { x: Math.min(1, Math.max(0, +d.x || 0)), y: Math.min(1, Math.max(0, +d.y || 0)), t: Date.now() } }; if (!st.wbLaserTick) st.wbLaserTick = setInterval(() => { const now = Date.now(); const live = Object.entries(st.wbLasers).filter(([, v]) => now - v.t < 900); if (live.length !== Object.keys(st.wbLasers).length) { st.wbLasers = Object.fromEntries(live); bump(); } }, 400); } else { const { [c.peer]: _gone, ...rest } = st.wbLasers; st.wbLasers = rest; bump(); } }
         else if (d.t === 'wait') { if (c.peer === hostId || c.peer === st.hostPeer) { st.isWaiting = true; bump(); } }
         else if (d.t === 'locked') finish('This meeting is locked by the host.');
         else if (d.t === 'denied') finish('The host did not let you in.');
@@ -1140,6 +1162,7 @@ export default function useMeeting({ name, code, isHost: isHostProp, claim, stre
     let loc = st.wb.find((x) => x.id === sk.id);
     if (!loc) { loc = { ...sk, by: 'me', pts: [] }; st.wb.push(loc); }
     pts.forEach((q) => { loc.pts.push(q); st.wbPts++; });
+    st.wbVer = (st.wbVer || 0) + 1;
     bcast({ t: 'wbs', id: sk.id, c: sk.c, w: sk.w, er: sk.er, pts }); bump();
   };
   const wbClear = () => { const st = S.current; if (!(st.isHost || st.cohosts.has(myId))) return; st.wb = []; st.wbPts = 0; bcast({ t: 'wbclear' }); bump(); };
@@ -1151,9 +1174,10 @@ export default function useMeeting({ name, code, isHost: isHostProp, claim, stre
     for (let i = st.wb.length - 1; i >= 0; i--) {
       if (st.wb[i].by === 'me') {
         const gone = st.wb.splice(i, 1)[0];
-        st.wbPts -= gone.pts.length;
+        st.wbVer = (st.wbVer || 0) + 1;
+        if (gone.pts) st.wbPts -= gone.pts.length;
         (st.wbRedo = st.wbRedo || []).push(gone);
-        bcast({ t: 'wbundo', id: gone.id }); bump(); return;
+        bcast(gone.k ? { t: 'wbdel', id: gone.id } : { t: 'wbundo', id: gone.id }); bump(); return;
       }
     }
   };
@@ -1161,10 +1185,37 @@ export default function useMeeting({ name, code, isHost: isHostProp, claim, stre
     const st = S.current;
     if (!canDraw() || !st.wbRedo || !st.wbRedo.length) return;
     const sk = st.wbRedo.pop();
-    st.wb.push(sk); st.wbPts += sk.pts.length;
-    bcast({ t: 'wbs', id: sk.id, c: sk.c, w: sk.w, er: sk.er, pts: sk.pts }); bump();
+    st.wb.push(sk); st.wbVer = (st.wbVer || 0) + 1;
+    if (sk.pts) { st.wbPts += sk.pts.length; bcast({ t: 'wbs', id: sk.id, c: sk.c, w: sk.w, er: sk.er, pts: sk.pts }); }
+    else bcast({ t: 'wbi', item: sk });
+    bump();
   };
   const wbOpen = () => { const st = S.current; if (!(st.isHost || st.cohosts.has(myId))) return; bcast({ t: 'wbopen' }); };
+  // Shapes, text and images: added whole, deleted whole. The pen keeps its point stream.
+  const wbItem = (item) => {
+    const st = S.current;
+    if (!canDraw() || !item || !item.id) return;
+    st.wbRedo = [];
+    const local = { ...item, by: 'me', pg: st.wbPage | 0 };
+    st.wb.push(local); st.wbVer = (st.wbVer || 0) + 1;
+    bcast({ t: 'wbi', item: local }); bump();
+  };
+  const wbDel = (id) => {
+    const st = S.current;
+    if (!canDraw()) return;
+    const i = st.wb.findIndex((x) => x.id === id && x.by === 'me');
+    if (i < 0) return;
+    st.wbRedo = [];
+    st.wb.splice(i, 1); st.wbVer = (st.wbVer || 0) + 1;
+    bcast({ t: 'wbdel', id }); bump();
+  };
+  const wbPage = (pg) => {
+    const st = S.current;
+    if (!canDraw()) return;
+    st.wbPage = Math.max(0, Math.min(20, pg | 0));
+    bcast({ t: 'wbpg', pg: st.wbPage }); bump();
+  };
+  const wbLaser = (x, y, on) => { const st = S.current; if (!canDraw()) return; st.wbLasers = on ? { ...st.wbLasers, me: { x, y, t: Date.now() } } : Object.fromEntries(Object.entries(st.wbLasers).filter(([k]) => k !== 'me')); bcast({ t: 'wbl', x, y, on }); bump(); };
   const wbSetAllow = (on) => { const st = S.current; if (!st.isHost) return; st.wbAllow = on; bcast({ t: 'wballow', on }); bump(); };
   const endForAll = () => { bcast({ t: 'end' }); };
   const st0 = S.current;
@@ -1220,5 +1271,5 @@ export default function useMeeting({ name, code, isHost: isHostProp, claim, stre
   const moveToRoom = (id, n) => { if (!S.current.isHost) return; const a = { ...S.current.rooms }; if (n) a[id] = n; else delete a[id]; S.current.rooms = a; bcast({ t: 'bo', assign: a }); bump(); };
   const closeRooms = () => { if (!S.current.isHost) return; S.current.rooms = {}; bcast({ t: 'bo', assign: {} }); bump(); };
   const sv = S.current;
-  return { link, retryLink, devErr, hostReconnecting: !!sv.hostGoneAt && !sv.isHost, roomNotice: sv.idHeld ? 'Reconnecting the room - nobody has been dropped.' : (sv.signalDown ? 'Reconnecting to the meeting server...' : ''), netQ, effect, effFps, effErr, chooseEffect, hs: sv.hs, can, setHs, canChat, micLocked: !!sv.lockMic && !sv.mic, requestShare, answerShareReq, startGrantedShare, shareReqs: sv.shareReqs, shareGrant: !!sv.shareOk, shareAsked: !!sv.shareAsked, shareDenied: sv.shareDenied || 0, wb: sv.wb, wbAllow: sv.wbAllow, canDraw, wbOpen, wbOpenPing: sv.wbOpenPing || 0, wbStroke, wbClear, wbSetAllow, wbUndo, wbRedo: wbRedoFn, wbRedoLen: (sv.wbRedo || []).length, myIdWb: myId, setOnBoard: (f) => { S.current.onBoard = f; }, downloadAttendance, mode: sv.mode, waiting: sv.waiting, isWaiting: sv.isWaiting, canMod, cohosts: sv.cohosts, admit, setMode, setCohost, floats, react, setRoomsMap, moveToRoom, leaveAsHost, nextHostName: (() => { const id = nextHostId(); return id && remotes[id] ? remotes[id].name || 'Guest' : ''; })(), ask, answerAsk, askUser, reqs: S.current.reqs, hands: sv.hands, hand: sv.hand, toggleHand, lowerHand, polls: sv.polls, createPoll, votePoll, closePoll, myId, rooms: sv.rooms, myRoom, canSee, splitRooms, visitRoom, closeRooms, sendFile, localView, sharing, startShare, stopShare, remotes, messages, mic, cam, status, endReason, hostId: S.current.hostPeer, isHost: S.current.isHost, toggleMic, toggleCam, facing, canFlip, flipCam, isTouch, devs, picked, pickDevice, sendMessage, actions, endForAll };
+  return { link, retryLink, devErr, hostReconnecting: !!sv.hostGoneAt && !sv.isHost, roomNotice: sv.idHeld ? 'Reconnecting the room - nobody has been dropped.' : (sv.signalDown ? 'Reconnecting to the meeting server...' : ''), netQ, effect, effFps, effErr, chooseEffect, hs: sv.hs, can, setHs, canChat, micLocked: !!sv.lockMic && !sv.mic, requestShare, answerShareReq, startGrantedShare, shareReqs: sv.shareReqs, shareGrant: !!sv.shareOk, shareAsked: !!sv.shareAsked, shareDenied: sv.shareDenied || 0, wb: sv.wb, wbAllow: sv.wbAllow, canDraw, wbOpen, wbOpenPing: sv.wbOpenPing || 0, wbStroke, wbClear, wbSetAllow, wbUndo, wbItem, wbDel, wbPage: wbPage, wbPageNo: sv.wbPage || 0, wbVer: sv.wbVer || 0, wbLasers: sv.wbLasers || {}, wbLaser, wbRedo: wbRedoFn, wbRedoLen: (sv.wbRedo || []).length, myIdWb: myId, setOnBoard: (f) => { S.current.onBoard = f; }, downloadAttendance, mode: sv.mode, waiting: sv.waiting, isWaiting: sv.isWaiting, canMod, cohosts: sv.cohosts, admit, setMode, setCohost, floats, react, setRoomsMap, moveToRoom, leaveAsHost, nextHostName: (() => { const id = nextHostId(); return id && remotes[id] ? remotes[id].name || 'Guest' : ''; })(), ask, answerAsk, askUser, reqs: S.current.reqs, hands: sv.hands, hand: sv.hand, toggleHand, lowerHand, polls: sv.polls, createPoll, votePoll, closePoll, myId, rooms: sv.rooms, myRoom, canSee, splitRooms, visitRoom, closeRooms, sendFile, localView, sharing, startShare, stopShare, remotes, messages, mic, cam, status, endReason, hostId: S.current.hostPeer, isHost: S.current.isHost, toggleMic, toggleCam, facing, canFlip, flipCam, isTouch, devs, picked, pickDevice, sendMessage, actions, endForAll };
 }
