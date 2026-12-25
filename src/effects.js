@@ -35,11 +35,17 @@ export async function startEffect(srcTrack, kind, onStats) {
   await vid.play();
   await new Promise((r) => { if (vid.videoWidth) r(); else vid.onloadedmetadata = r; });
   const sw = vid.videoWidth, sh = vid.videoHeight;
-  const sc = Math.min(1, 640 / sw), W = Math.round(sw * sc), H = Math.round(sh * sc);
+  // Output keeps the camera's own resolution up to 1280 wide: an effect should not turn a 1080p call into a
+  // 640x360 one. The segmentation itself runs on a smaller copy, which is what makes it fast enough to keep
+  // the frame rate up while the output stays sharp.
+  const sc = Math.min(1, 1280 / sw), W = Math.round(sw * sc), H = Math.round(sh * sc);
   const out = document.createElement('canvas'); out.width = W; out.height = H;
   const ctx = out.getContext('2d');
   const person = document.createElement('canvas'); person.width = W; person.height = H;
   const pctx = person.getContext('2d');
+  const segW = Math.min(640, W), segH = Math.round(sh * (segW / sw));
+  const segc = document.createElement('canvas'); segc.width = segW; segc.height = segH;
+  const segctx = segc.getContext('2d');
   const mc = document.createElement('canvas'); const mctx = mc.getContext('2d');
   let stopped = false, frames = 0, t0 = performance.now(), lastT = -1;
   const loop = () => {
@@ -47,7 +53,8 @@ export async function startEffect(srcTrack, kind, onStats) {
     if (vid.currentTime !== lastT && vid.readyState >= 2) {
       lastT = vid.currentTime;
       try {
-        const res = seg.segmentForVideo(vid, performance.now());
+        segctx.drawImage(vid, 0, 0, segW, segH);
+        const res = seg.segmentForVideo(segc, performance.now());
         const mask = res.confidenceMasks && res.confidenceMasks[0];
         if (mask) {
           const mw = mask.width, mh = mask.height, f = mask.getAsFloat32Array();
