@@ -8,7 +8,7 @@ import Polls from './Polls.jsx';
 import Rooms from './Rooms.jsx';
 import { BACKGROUNDS } from '../effects.js';
 import Whiteboard from './Whiteboard.jsx';
-import Dock, { Rail, DevicePickers } from './Controls.jsx';
+import Dock, { Rail } from './Controls.jsx';
 import Brand from './Brand.jsx';
 import Select from './Select.jsx';
 import SettingsButton from './SettingsButton.jsx';
@@ -115,7 +115,9 @@ export default function Room({ name, code, isHost: isHostProp, claim, stream, on
     set('togglemicrophone', () => ctl.current.mic());
     set('togglecamera', () => ctl.current.cam());
     set('hangup', () => ctl.current.leave());
-    set('enterpictureinpicture', () => ctl.current.pip());
+    // The browser fires this action on its own automatic picture-in-picture. It is still the same
+    // preference: with the setting off, nothing pops the call out, including this path.
+    set('enterpictureinpicture', () => { if (loadPrefs().autoPip) ctl.current.pip(); });
     return () => { ['togglemicrophone', 'togglecamera', 'hangup', 'enterpictureinpicture'].forEach((x) => set(x, null)); try { ms.metadata = null; ms.playbackState = 'none'; } catch {} };
   }, [code]);
   // Keep the screen awake during a call where the browser allows it: Chrome on Android, Chrome and Edge on
@@ -150,6 +152,13 @@ export default function Room({ name, code, isHost: isHostProp, claim, stream, on
     document.addEventListener('visibilitychange', vis);
     return () => document.removeEventListener('visibilitychange', vis);
   }, []);
+  // Switching the setting off mid-call closes a small window that is already open, so "off" means off
+  // immediately rather than from the next tab switch.
+  useEffect(() => {
+    const onPrefs = (e) => { const p = e && e.detail; if (p && p.autoPip === false && pipWin) { try { pipWin.close(); } catch {} setPipWin(null); } };
+    window.addEventListener('meetly-prefs', onPrefs);
+    return () => window.removeEventListener('meetly-prefs', onPrefs);
+  }, [pipWin]);
 
   const copy = async () => {
     try { await navigator.clipboard.writeText(inviteLink(code)); } catch { window.prompt && window.prompt('Copy this link', inviteLink(code)); }
@@ -249,7 +258,6 @@ export default function Room({ name, code, isHost: isHostProp, claim, stream, on
         <Rail panel={open ? panel : ''} onPanel={choosePanel} pollBadge={openPolls} handsCount={handsCount} chatBadge={unread} roomsBadge={m.myRoom > 0 && !(open && panel === 'rooms') ? 1 : 0} />
         <div className="gridhost">
           <VideoGrid name={name} isHost={isHost} local={m.localView} mic={m.mic} cam={m.cam} sharing={m.sharing} hand={m.hand} remotes={m.remotes} hostId={m.hostId} hands={m.hands} canSee={m.canSee} netQ={m.netQ} floats={m.floats} mirror={m.facing !== 'environment'} onFlip={m.canFlip && m.cam ? m.flipCam : undefined} />
-          <DevicePickers micList={m.devs.mics} camList={m.devs.cams} micId={m.picked.audio} camId={m.picked.video} onPick={m.pickDevice} canFlip={m.canFlip && m.cam} onFlip={m.flipCam} />
         </div>
         {open && (
           <div className={docked ? 'dockwrap' : 'sheetwrap' + (closing ? ' out' : '')} onMouseDown={(e) => { if (!docked && e.target === e.currentTarget) closePanel(); }}>
@@ -284,11 +292,9 @@ export default function Room({ name, code, isHost: isHostProp, claim, stream, on
       )}
       <Dock onReact={m.react} canShare={canShare} onNoShare={() => pop(noShareReason(), 'ask')} mic={m.mic} cam={m.cam} isHost={isHost} sharing={m.sharing} onShare={async () => { const r = await m.requestShare(); if (typeof r === 'string') pop(r, 'ask'); }} 
         hand={m.hand} onHand={m.toggleHand} onMic={m.toggleMic} onCam={m.toggleCam}
-        canPip={typeof document !== 'undefined' && !!(document.pictureInPictureEnabled || (window.documentPictureInPicture && window.documentPictureInPicture.requestWindow))}
-        onPip={openPip}
         canFlip={m.canFlip && m.cam}
         onFlip={m.flipCam}
-        micList={m.isTouch ? null : m.devs.mics} camList={m.isTouch ? null : m.devs.cams} micId={m.picked.audio} camId={m.picked.video} onPickDevice={m.pickDevice}
+        micList={m.devs.mics} camList={m.devs.cams} micId={m.picked.audio} camId={m.picked.video} onPickDevice={m.pickDevice}
         onEnd={() => (isHost ? setConfirmEnd(true) : onExit())} />
       {Object.entries(m.shareReqs).map(([id, n]) => (
         <div className="askbar slide-up" role="alert" key={id}>
