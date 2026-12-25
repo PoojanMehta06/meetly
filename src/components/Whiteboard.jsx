@@ -1,11 +1,13 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { UndoIcon, RedoIcon, HandIcon } from './Icons.jsx';
+import { SHAPES, SHAPE_CATS, shapeById, mapPath, tileSvg } from '../shapes.js';
 
 const W = 1600, H = 900;
 const BG = '#FBF7EC';
 const COLORS = ['#111111', '#d93025', '#1a73e8', '#188038', '#f9ab00', '#9334e6'];
 const FONT = 'Manrope, system-ui, -apple-system, sans-serif';
+const uid = () => Math.random().toString(36).slice(2, 10);
 
 // Every item lives in board coordinates (0..1 of the 1600x900 board), so a phone and a projector show the
 // same picture. Pen items carry `pts`; shapes, text and images are single objects.
@@ -37,18 +39,23 @@ const arrowHead = (ctx, x1, y1, x2, y2, w) => {
 };
 
 function drawShape(ctx, it) {
-  const x1 = it.x1 * W, y1 = it.y1 * H, x2 = it.x2 * W, y2 = it.y2 * H;
+  const def = shapeById(it.shape);
+  let x1 = it.x1, y1 = it.y1, x2 = it.x2, y2 = it.y2;
+  if (def.square) {
+    // Square and circle keep their proportions instead of following the drag's aspect.
+    const side = Math.min(Math.abs(x2 - x1), Math.abs(y2 - y1)) * (H / W);
+    x2 = x1 + Math.sign(x2 - x1 || 1) * side;
+    y2 = y1 + Math.sign(y2 - y1 || 1) * (side * (W / H));
+  }
   ctx.strokeStyle = it.c; ctx.fillStyle = it.c; ctx.lineWidth = it.w;
   ctx.lineCap = 'round'; ctx.lineJoin = 'round';
-  if (it.shape === 'rect') {
-    const x = Math.min(x1, x2), y = Math.min(y1, y2), w = Math.abs(x2 - x1), h = Math.abs(y2 - y1);
-    ctx.beginPath(); ctx.rect(x, y, w, h); ctx.stroke();
-  } else if (it.shape === 'ellipse') {
-    ctx.beginPath(); ctx.ellipse((x1 + x2) / 2, (y1 + y2) / 2, Math.abs(x2 - x1) / 2, Math.abs(y2 - y1) / 2, 0, 0, Math.PI * 2); ctx.stroke();
-  } else {
-    ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke();
-    if (it.shape === 'arrow') arrowHead(ctx, x1, y1, x2, y2, it.w);
-  }
+  def.paths.forEach((pts) => {
+    const mapped = mapPath(pts, x1, y1, x2, y2);
+    ctx.beginPath();
+    mapped.forEach(([u, v], i) => (i ? ctx.lineTo(u * W, v * H) : ctx.moveTo(u * W, v * H)));
+    if (def.closed) ctx.closePath();
+    ctx.stroke();
+  });
 }
 
 function drawText(ctx, it) {
@@ -94,23 +101,13 @@ export function drawAll(ctx, items, bg, page = 0, paths, margin = false) {
   });
 }
 
-const SHAPES = [['rect', 'Rectangle'], ['ellipse', 'Circle'], ['line', 'Line'], ['arrow', 'Arrow']];
-const ShapeGlyph = ({ k, size = 14 }) => (
-  <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" aria-hidden="true">
-    {k === 'rect' && <rect x="3.5" y="5.5" width="17" height="13" rx="2" />}
-    {k === 'ellipse' && <circle cx="12" cy="12" r="8.5" />}
-    {k === 'line' && <path d="M4 20L20 4" strokeLinecap="round" />}
-    {k === 'arrow' && <><path d="M4 20L20 4" strokeLinecap="round" /><path d="M13 4h7v7" strokeLinecap="round" strokeLinejoin="round" /></>}
-  </svg>
-);
-const uid = () => Math.random().toString(36).slice(2, 10);
-
 export default function Whiteboard({ strokes, canDraw, isHost, canMod, allow, onStroke, onClear, onAllow, onUndo, onRedo, canRedo, who, onItem, onDel, page = 0, onPage, lasers = {}, onLaser, me = 'me', ver = 0 }) {
   const cv = useRef();
   const wrap = useRef();
   const stage = useRef();
   const [tool, setTool] = useState('pen'); // pen | eraser | shape | text | laser | pan
   const [shape, setShape] = useState('rect');
+  const [galPos, setGalPos] = useState(null);
   const [shapeOpen, setShapeOpen] = useState(false);
   const [menuPos, setMenuPos] = useState(null);
   const shapeWrap = useRef(null);
@@ -321,21 +318,43 @@ export default function Whiteboard({ strokes, canDraw, isHost, canMod, allow, on
           <button className={'btn small icon' + (tool === 'pan' ? ' primary' : '')} aria-pressed={tool === 'pan'} title="Pan the board" aria-label="Pan the board" onClick={() => setTool('pan')}><HandIcon size={14} /></button>
           <div className="shapes" ref={shapeWrap}>
             <button type="button" className={'btn small shapebtn' + (tool === 'shape' ? ' primary' : '')} aria-haspopup="menu" aria-expanded={shapeOpen}
-              aria-label={'Shapes: ' + (SHAPES.find(([k]) => k === shape) || [])[1]}
+              aria-label={'Shapes: ' + shapeById(shape).label}
               onClick={(e) => {
                 if (shapeOpen) { setShapeOpen(false); return; }
                 const r = e.currentTarget.getBoundingClientRect();
-                const w = Math.min(200, window.innerWidth - 16);
-                setMenuPos({ left: Math.max(8, Math.min(r.left, window.innerWidth - 8 - w)), top: Math.min(r.bottom + 6, window.innerHeight - 8 - 4 * 44), width: w });
+                const vw = window.innerWidth, vh = window.innerHeight;
+                if (vw < 761) {
+                  setGalPos({ mode: 'phone', style: { left: 8, right: 8, bottom: 8, maxHeight: Math.min(vh * 0.62, 430) } });
+                } else {
+                  const width = vw < 1000 ? Math.min(420, vw - 32) : Math.min(470, vw - 24);
+                  const left = vw < 1000 ? Math.round((vw - width) / 2) : Math.max(8, Math.min(r.left, vw - 8 - width));
+                  const top = Math.max(8, Math.min(r.bottom + 6, vh - 8 - Math.min(380, vh * 0.62)));
+                  setGalPos({ mode: vw < 1000 ? 'tablet' : 'desktop', style: { left, top, width, maxHeight: vh - top - 12 } });
+                }
                 setShapeOpen(true);
               }}>
-              <ShapeGlyph k={shape} /><span className="shapename">{(SHAPES.find(([k]) => k === shape) || [])[1]}</span><i className="caret" aria-hidden="true">▾</i>
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" aria-hidden="true" style={{ flex: 'none' }}>
+                {tileSvg(shapeById(shape)).map((d, i) => <path key={i} d={d} />)}
+              </svg>
+              <span className="shapename">{shapeById(shape).label}</span><i className="caret" aria-hidden="true">▾</i>
             </button>
-            {shapeOpen && menuPos && createPortal((
-              <div className="shapemenu" role="menu" style={{ position: 'fixed', left: menuPos.left + 'px', top: menuPos.top + 'px', width: menuPos.width + 'px' }}>
-                {SHAPES.map(([k, label]) => (
-                  <button key={k} type="button" role="menuitemradio" aria-checked={shape === k} className={'shapeitem' + (shape === k ? ' on' : '')}
-                    onClick={() => { setShape(k); setTool('shape'); setShapeOpen(false); }}><ShapeGlyph k={k} /> {label}{shape === k ? ' ✓' : ''}</button>
+            {shapeOpen && galPos && createPortal((
+              <div className={'shapegallery mode-' + galPos.mode} role="menu" aria-label="Shapes" style={galPos.style}>
+                {SHAPE_CATS.map((cat) => (
+                  <div className="galcat" key={cat}>
+                    <div className="galhead">{cat}</div>
+                    <div className="galgrid">
+                      {SHAPES.filter((x) => x.cat === cat).map((x) => (
+                        <button key={x.id} type="button" role="menuitemradio" aria-checked={shape === x.id} aria-label={x.label} title={x.label}
+                          className={'galtile' + (shape === x.id ? ' on' : '')}
+                          onClick={() => { setShape(x.id); setTool('shape'); setShapeOpen(false); }}>
+                          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinejoin="round" strokeLinecap="round" aria-hidden="true">
+                            {tileSvg(x).map((d, i) => <path key={i} d={d} />)}
+                          </svg>
+                        </button>
+                      ))}
+                    </div>
+                  </div>
                 ))}
               </div>
             ), document.body)}
