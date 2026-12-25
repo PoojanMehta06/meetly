@@ -374,7 +374,7 @@ export default function useMeeting({ name, code, isHost: isHostProp, claim, stre
             if (kind && !st.wb.some((x) => x.id === it.id)) {
               const base = { id: it.id.slice(0, 40), k: kind, by: c.peer, pg: num(it.pg, 0, 20) | 0, c: /^#[0-9a-f]{6}$/i.test(it.c) ? it.c : '#111111' };
               let item = null;
-              if (kind === 'shape') item = { ...base, shape: ['rect', 'ellipse', 'line', 'arrow'].includes(it.shape) ? it.shape : 'rect', w: num(it.w, 1, 40), x1: num(it.x1, 0, 1), y1: num(it.y1, 0, 1), x2: num(it.x2, 0, 1), y2: num(it.y2, 0, 1) };
+              if (kind === 'shape') item = { ...base, shape: typeof it.shape === 'string' && /^[a-zA-Z]{2,20}$/.test(it.shape) ? it.shape : 'rect', w: num(it.w, 1, 40), x1: num(it.x1, 0, 1), y1: num(it.y1, 0, 1), x2: num(it.x2, 0, 1), y2: num(it.y2, 0, 1) };
               if (kind === 'text') item = { ...base, x: num(it.x, 0, 1), y: num(it.y, 0, 1), size: num(it.size, 10, 96), text: String(it.text || '').slice(0, 500) };
               if (kind === 'image' && typeof it.src === 'string' && /^data:image\/(png|jpeg|webp);base64,/.test(it.src) && it.src.length < 700000) item = { ...base, src: it.src, x: num(it.x, 0, 1), y: num(it.y, 0, 1), w: num(it.w, 0.02, 1), h: num(it.h, 0.02, 1) };
               if (item) { st.wb.push(item); st.wbVer = (st.wbVer || 0) + 1; bump(); if (st.onBoard) st.onBoard(c.peer); }
