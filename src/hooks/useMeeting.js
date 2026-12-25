@@ -50,12 +50,26 @@ const instanceId = () => {
 };
 
 const MAX_PEOPLE = 12;
+// How long the room holds the host's place while its link is being rebuilt. A phone that switched apps
+// can be gone for a minute or more and still come back to the same room, so this is generous on purpose.
+const HOST_GRACE = 5 * 60 * 1000;
 const MAX_FILE = 10 * 1024 * 1024; // 10 MB
 
 // Full-mesh WebRTC via PeerJS.
 // Roles: the person who clicked "New meeting" is the HOST and owns the peer id for the code.
 // Everyone else is a PARTICIPANT: connects to the host, receives the list of people, then connects to all of them.
 // Host controls are sent as messages and obeyed only when they come from the host connection (app-level only, no server).
+// What to tell someone when a microphone or camera could not be switched or picked. Silence here used to
+// leave the button unchanged with no explanation, which reads as the app ignoring the tap.
+const deviceMsg = (kind, e) => {
+  const what = kind === 'audio' ? 'microphone' : 'camera';
+  const n = e && e.name;
+  if (n === 'NotAllowedError' || n === 'SecurityError') return 'The browser blocked the ' + what + '. Allow it in the site settings and try again.';
+  if (n === 'NotFoundError' || n === 'OverconstrainedError') return 'That ' + what + ' is not available any more. Pick another one.';
+  if (n === 'NotReadableError' || n === 'AbortError') return 'The ' + what + ' is busy in another app. Close it and try again.';
+  return 'The ' + what + ' could not be started. Try again.';
+};
+
 const sha = async (t) => Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(t)))).map((b) => b.toString(16).padStart(2, '0')).join('');
 
 export default function useMeeting({ name, code, isHost: isHostProp, claim, stream }) {
@@ -73,7 +87,9 @@ export default function useMeeting({ name, code, isHost: isHostProp, claim, stre
   const [effFps, setEffFps] = useState(0);
   const [effErr, setEffErr] = useState('');
   const [floats, setFloats] = useState([]);
-  const addFloat = (e, who) => { const id = Math.random().toString(36).slice(2); setFloats((f) => [...f.slice(-14), { id, e, who, x: 8 + Math.random() * 80 }]); setTimeout(() => setFloats((f) => f.filter((x) => x.id !== id)), 3200); };
+  // A reaction belongs to the person who sent it, so it is anchored to their tile rather than floating over
+  // the whole video area: on a full call you should see who reacted, not just that someone did.
+  const addFloat = (e, who, from) => { const id = Math.random().toString(36).slice(2); setFloats((f) => [...f.slice(-14), { id, e, who, from }]); setTimeout(() => setFloats((f) => f.filter((x) => x.id !== id)), 3000); };
   const [status, setStatus] = useState('connecting'); // connecting | live | ended
   const [endReason, setEndReason] = useState('');
   const [myId, setMyId] = useState('');
@@ -82,7 +98,8 @@ export default function useMeeting({ name, code, isHost: isHostProp, claim, stre
   // Guest-side link health. 'connecting' until the data link to the host opens, 'live' once it has, and
   // 'lost' when it could not be opened (or dropped) and a retry did not bring it back. The room shows
   // these so nobody is left sitting in an empty meeting wondering why nobody is there.
-  const [link, setLink] = useState('connecting');
+  const [link, setLink] = useState('connecting'); // connecting | live | waiting | reconnecting
+  const [devErr, setDevErr] = useState('');
   const hostId = peerIdFor(code);
   const S = useRef({ isHost: isHostProp, hostPeer: peerIdFor(code), peer: null, conns: {}, calls: {}, left: false, mic: true, cam: true, out: stream, screen: null, hands: {}, reqs: {}, hand: false, polls: [], rooms: {}, wb: [], wbAllow: false, wbPts: 0, attend: [], hs: isHostProp ? loadPrefs().host : cleanHs(DEFAULT_HS), mode: isHostProp ? modeOf(loadPrefs().host) : 'open', shareReqs: {}, admitted: {}, waiting: {}, cohosts: new Set(), isWaiting: false, hostUp: false, dev: deviceId(), inst: instanceId(), linkTries: 0, linkSince: 0, connAt: 0 });
   const bump = () => setTick((x) => x + 1);
@@ -157,21 +174,23 @@ export default function useMeeting({ name, code, isHost: isHostProp, claim, stre
 
     st.seen = {};
     const dropPeer = (id) => {
-      if (!st.conns[id] && !st.calls[id] && !st.seen[id]) { setRemotes((r) => { if (!r[id]) return r; const n = { ...r }; delete n[id]; return n; }); return; }
-      if (st.attend) { const r = st.attend.find((x) => x.id === id && !x.left); if (r) r.left = Date.now(); }
+      const isTheHost = id === st.hostPeer && !st.isHost;
+      if (!st.conns[id] && !st.calls[id] && !st.seen[id]) { if (!isTheHost) setRemotes((r) => { if (!r[id]) return r; const n = { ...r }; delete n[id]; return n; }); return; }
+      if (st.attend && !isTheHost) { const r = st.attend.find((x) => x.id === id && !x.left); if (r) r.left = Date.now(); }
       try { st.conns[id] && st.conns[id].close(); } catch {}
       try { st.calls[id] && st.calls[id].close(); } catch {}
       delete st.conns[id]; delete st.calls[id]; delete st.seen[id];
       delete st.hands[id]; bump();
-      setRemotes((r) => { const n = { ...r }; delete n[id]; return n; });
-      if (id === st.hostPeer && !st.isHost) { st.hostUp = false; if (!st.left) setLink('connecting'); }
-      if (id === st.hostPeer && !st.isHost && !st.left) {
-        // The host's link closed. That is not the meeting ending: a phone in the background, a dropped
-        // socket, a host reconnecting under the same id. Keep the room and keep trying; the retry loop in
-        // st.watch owns the backoff, and only an explicit end from the host closes the room.
+      if (isTheHost) {
+        // The host's link closed. That is not the meeting ending: a phone in the background, a dropped socket,
+        // a host reconnecting under the same id. Everyone keeps their tiles, chat, polls and whiteboard, the
+        // host keeps its place in the list marked as reconnecting, and the retry loop in st.watch owns the
+        // redial. Only an explicit end from the host closes the room.
         st.rejoinTries = (st.rejoinTries || 0) + 1;
-        setLink((l) => (l === 'waiting' ? l : 'waiting'));
+        markHostGone();
+        return;
       }
+      setRemotes((r) => { const n = { ...r }; delete n[id]; return n; });
     };
     // Identity, not the connection id, decides who a participant is. The connection id changes on every
     // rejoin, which is why a phone that dropped and came back used to appear twice. A rejoin from the same
@@ -188,7 +207,9 @@ export default function useMeeting({ name, code, isHost: isHostProp, claim, stre
         const sameTab = !!(mine.inst && o.inst && mine.inst === o.inst);
         const sameDev = !!(mine.dev && o.dev && mine.dev === o.dev);
         if (!sameTab && !sameDev) return;
-        const quiet = !st.seen[other] || Date.now() - st.seen[other] > (sameTab ? 0 : 3000);
+        // A same-tab rejoin replaces the old entry at once. A same-browser one has to wait longer than the
+        // heartbeat interval (4s), or two tabs in one browser kept deleting each other between beats.
+        const quiet = !st.seen[other] || Date.now() - st.seen[other] > (sameTab ? 0 : 9000);
         if (!quiet) return;
         const room = st.rooms[other];
         st.ids[other] = null;
@@ -197,17 +218,27 @@ export default function useMeeting({ name, code, isHost: isHostProp, claim, stre
       });
     };
 
+    // The host looks gone but nothing has closed: keep every connection, keep its tile, and say plainly that
+    // its link is being rebuilt. This never removes the host or ends the room.
+    const markHostGone = () => {
+      if (st.isHost) return;
+      st.hostUp = false; st.hostGoneAt = st.hostGoneAt || Date.now();
+      setRemotes((r) => (r[st.hostPeer] ? { ...r, [st.hostPeer]: { ...r[st.hostPeer], reconnecting: true } } : r));
+      setLink((l) => (l === 'reconnecting' ? l : 'reconnecting'));
+    };
+    st.markHostGone = markHostGone;
     const setupConn = (c) => {
       st.conns[c.peer] = c;
-      c.on('open', () => { if (c.peer === st.hostPeer && !st.isHost) { st.hostUp = true; st.linkTries = 0; setLink('live'); } c.send({ t: 'hi', name, mic: st.mic, cam: st.cam, hand: st.hand, hts: st.handTs, dev: st.dev, inst: st.inst }); c.send({ t: 'sync', polls: st.polls, rooms: st.isHost ? st.rooms : undefined, wb: st.isHost ? st.wb : undefined, wbAllow: st.isHost ? st.wbAllow : undefined, mode: st.isHost ? st.mode : undefined, cohosts: st.isHost ? [...st.cohosts] : undefined, hs: st.isHost ? st.hs : undefined }); if (st.screen) c.send({ t: 'share', on: true }); });
+      c.on('open', () => { if (c.peer === st.hostPeer && !st.isHost) { st.hostUp = true; st.linkTries = 0; st.hostGoneAt = 0; setLink('live'); patch(c.peer, { reconnecting: false }); } c.send({ t: 'hi', name, mic: st.mic, cam: st.cam, hand: st.hand, hts: st.handTs, dev: st.dev, inst: st.inst }); c.send({ t: 'sync', log: st.isHost ? (st.log || []).slice(-30) : undefined, polls: st.polls, rooms: st.isHost ? st.rooms : undefined, wb: st.isHost ? st.wb : undefined, wbAllow: st.isHost ? st.wbAllow : undefined, mode: st.isHost ? st.mode : undefined, cohosts: st.isHost ? [...st.cohosts] : undefined, hs: st.isHost ? st.hs : undefined }); if (st.screen) c.send({ t: 'share', on: true }); });
       c.on('data', (d) => {
         st.seen[c.peer] = Date.now();
-        if (d.t === 'react') { if (typeof d.e === 'string' && d.e.length <= 8) addFloat(d.e, (st.names && st.names[c.peer]) || ''); return; }
+        if (d.t === 'react') { if (typeof d.e === 'string' && d.e.length <= 8) addFloat(d.e, (st.names && st.names[c.peer]) || '', c.peer); return; }
         if (d.t === 'hb') {
           st.away = st.away || {}; st.away[c.peer] = !!d.away;
           // Same browser, different connection: if the older entry has gone quiet it is a ghost from a drop or
           // a rejoin, so it is removed rather than left as a second copy of the same person.
           st.ident(c.peer, d);
+          if (c.peer === st.hostPeer && !st.isHost) st.hostGoneAt = 0;
           if (d.name) patch(c.peer, { name: d.name, mic: d.mic, cam: d.cam });
           // The host's heartbeat carries the room's roster. Anyone missing from this browser's own
           // links is dialled here, so every participant ends up connected to every other one even
@@ -229,6 +260,13 @@ export default function useMeeting({ name, code, isHost: isHostProp, claim, stre
           if (!st.attend.some((x) => x.id === c.peer && !x.left)) st.attend.push({ id: c.peer, name: String(d.name || 'Guest').slice(0, 40), joined: Date.now() });
           if (d.hand) st.hands[c.peer] = d.hts || Date.now();
           if (st.claiming === 'want' && c.peer === st.hostPeer) { st.claiming = 'sent'; c.send({ t: 'reclaim', token: localStorage.getItem('meetly-host-' + code) || '' }); }
+          // Breakout rooms are already running: the newcomer goes into the smallest room instead of standing
+          // in an empty grid because they were never assigned one.
+          if (st.isHost && Object.keys(st.rooms).length && !st.rooms[c.peer]) {
+            const counts = {}; Object.values(st.rooms).forEach((v) => { counts[v] = (counts[v] || 0) + 1; });
+            const target = Number(Object.keys(counts).sort((a, b) => counts[a] - counts[b])[0] || 1);
+            st.rooms[c.peer] = target; broadcast({ t: 'bo', assign: st.rooms });
+          }
           bump();
         }
         else if (d.t === 'reqres') {
@@ -242,10 +280,21 @@ export default function useMeeting({ name, code, isHost: isHostProp, claim, stre
         else if (d.t === 'vote') { const p = st.polls.find((x) => x.id === d.pid); if (p && p.open && Number.isInteger(d.i) && d.i >= 0 && d.i < p.opts.length) { p.votes[c.peer] = d.i; bump(); } }
         else if (d.t === 'pollclose') { const p = st.polls.find((x) => x.id === d.pid); if (p && c.peer === st.hostPeer) { p.open = false; bump(); } }
         else if (d.t === 'sync') {
+          // Someone who joined after the conversation started gets the recent messages, not an empty panel.
+          if (c.peer === st.hostPeer && Array.isArray(d.log) && d.log.length) {
+            const clean = d.log.filter((x) => x && typeof x.text === 'string' && x.id).slice(-30)
+              .map((x) => ({ id: String(x.id).slice(0, 20), from: String(x.from || 'Guest').slice(0, 40), text: Array.from(String(x.text)).slice(0, 2000).join(''), reply: x.reply }));
+            st.log = [...clean, ...(st.log || [])].slice(-40);
+            setMessages((m) => { const have = new Set(m.map((x) => x.id).filter(Boolean)); const add = clean.filter((x) => !have.has(x.id)).map((x) => ({ id: x.id, from: x.from, text: x.text, reply: x.reply })); return add.length ? [...add, ...m] : m; });
+          }
           (d.polls || []).forEach((q) => {
+            // The sender's own vote arrives keyed to the sender, never to a literal "me": a key that means
+            // "me" on the sender's screen would show up as this person's own pick here.
+            const vs = {};
+            Object.entries(q.votes || {}).forEach(([k, v]) => { vs[k === 'me' || k === 'self' ? c.peer : k] = v; });
             const p = st.polls.find((x) => x.id === q.id);
-            if (!p) st.polls.push({ ...q, votes: q.votes || {} });
-            else { p.votes = { ...q.votes, ...p.votes }; p.open = p.open && q.open; }
+            if (!p) st.polls.push({ ...q, votes: vs });
+            else { p.votes = { ...vs, ...p.votes }; p.open = p.open && q.open; }
           });
           if (c.peer === st.hostPeer && d.rooms) st.rooms = d.rooms;
           if (c.peer === st.hostPeer && d.mode) st.mode = d.mode;
@@ -265,7 +314,14 @@ export default function useMeeting({ name, code, isHost: isHostProp, claim, stre
             setMessages((m) => [...m, { from: patchName(c.peer, d.from), file: { name: String(d.name).slice(0, 120), size: d.size, url, img: /^image\/(png|jpe?g|gif|webp)$/.test(d.type || '') } }]);
           }
         }
-        else if (d.t === 'chat') { if (!st.hs.chat && c.peer !== st.hostPeer && !st.cohosts.has(c.peer)) return; setMessages((m) => [...m, { from: d.name, text: Array.from(String(d.text)).slice(0, 2000).join(''), reply: d.reply && { from: Array.from(String(d.reply.from)).slice(0, 40).join(''), text: Array.from(String(d.reply.text)).slice(0, 80).join('') } }]); }
+        else if (d.t === 'chat') {
+          if (!st.hs.chat && c.peer !== st.hostPeer && !st.cohosts.has(c.peer)) return;
+          const text = Array.from(String(d.text)).slice(0, 2000).join('');
+          const reply = d.reply && { from: Array.from(String(d.reply.from)).slice(0, 40).join(''), text: Array.from(String(d.reply.text)).slice(0, 80).join('') };
+          const id = typeof d.id === 'string' ? d.id.slice(0, 20) : '';
+          st.log = [...(st.log || []), { id, from: d.name, text, reply }].slice(-40);
+          setMessages((m) => (id && m.some((x) => x.id === id) ? m : [...m, { id, from: d.name, text, reply }]));
+        }
         else if (d.t === 'host') { if (c.peer === st.hostPeer && d.id) { st.hostPeer = d.id; bump(); } }
         else if (d.t === 'handover') {
           if (c.peer === st.hostPeer && !st.isHost) {
@@ -376,6 +432,21 @@ export default function useMeeting({ name, code, isHost: isHostProp, claim, stre
     // Rebuild the link to the host on demand (the room's "Try again" button).
     st.callHost = () => { if (st.peer && st.peer.open && !st.peer.destroyed) { try { callPeer(st.hostPeer); } catch {} } };
 
+    // A worker timer keeps a steady beat while the page is in the background, where browsers throttle page
+    // timers to about once a minute: that is what keeps a phone-hosted room from looking abandoned. The same
+    // beat notices a long gap (the tab was frozen) and forgives the silence when it comes back.
+    try {
+      st.hbWorker = new Worker(URL.createObjectURL(new Blob(['setInterval(function(){postMessage(0)},4000)'], { type: 'text/javascript' })));
+      st.hbWorker.onmessage = () => {
+        if (st.left) return;
+        const now = Date.now(); const gap = st.hbAt ? now - st.hbAt : 0; st.hbAt = now;
+        if (gap > 12000) st.grace && st.grace();
+        if (document.visibilityState === 'hidden') {
+          st.announce && st.announce();
+          if (!st.isHost && !st.isWaiting && st.hostPeer && !st.conns[st.hostPeer] && st.peer && st.peer.open && !st.peer.destroyed) { try { callPeer(st.hostPeer); } catch {} }
+        }
+      };
+    } catch {}
     st.watch = setInterval(() => {
       broadcast({ t: 'hb', name, mic: st.mic, cam: st.cam, away: document.visibilityState !== 'visible', dev: st.dev, inst: st.inst, ids: st.isHost ? Object.keys(st.conns) : undefined });
       const now = Date.now();
@@ -389,9 +460,13 @@ export default function useMeeting({ name, code, isHost: isHostProp, claim, stre
         // Someone who left the tab open and went quiet for 15s (about four missed beats) has gone: clear the
         // tile and the People row promptly. Someone who told us they are away (app switched, phone locked) is
         // kept for five minutes, because a throttled background tab is quiet by design, not absent.
-        const limit = (st.away && st.away[id]) ? 300000 : 15000;
+        const away = !!(st.away && st.away[id]);
+        // A backgrounded host sends one beat a minute because the browser throttles it, so a whole minute of
+        // silence is the point where "away" stops being an explanation and the room should say reconnecting.
+        // Its tile is still kept for the full grace either way; nothing is removed and the call never ends.
+        const limit = id === st.hostPeer && !st.isHost ? (away ? 60000 : 15000) : (away ? 300000 : 15000);
         if (!st.seen[id] || quiet <= limit) return;
-        if (id === st.hostPeer && !st.isHost) { st.hostUp = false; setLink((l) => (l === 'waiting' ? l : 'waiting')); return; }
+        if (id === st.hostPeer && !st.isHost) { markHostGone(); return; }
         dropPeer(id);
       });
       // Media health, not just signalling. A connection can stay open while its call never delivered a
@@ -419,6 +494,8 @@ export default function useMeeting({ name, code, isHost: isHostProp, claim, stre
       // leaving the person in an empty room. A lost offer is retried; a link that stays closed is reported.
       if (!st.isHost && !st.left && !st.isWaiting && !st.hostUp) {
         const conn = st.conns[st.hostPeer];
+        // A conn object exists from the moment we dial, long before it opens, so only an open one counts.
+        const connOpen = !!(conn && conn.open);
         // A connected media call to the host means the person is in the meeting: the host sees and hears
         // them. So that alone counts as reachable, and the data link is rebuilt beside it instead of the
         // person being told the meeting is unreachable while their camera is already on the host's screen.
@@ -431,10 +508,19 @@ export default function useMeeting({ name, code, isHost: isHostProp, claim, stre
         if (st.peer && st.peer.open && !st.peer.destroyed && now - (st.lastHostTry || 0) > 2500) {
           st.lastHostTry = now; st.linkTries = (st.linkTries || 0) + 1; st.linkSince = now; st.connAt = now;
           try { if (callUp) setupConn(st.peer.connect(st.hostPeer)); else callPeer(st.hostPeer); } catch {}
-        } else if (!callUp && !conn && waited > 8000) {
-          setLink((l) => (l === 'waiting' ? l : 'waiting'));
+        } else if (!callUp && !connOpen && waited > 8000) {
+          setLink((l) => (l === 'waiting' || l === 'reconnecting' ? l : (st.hostGoneAt ? 'reconnecting' : 'waiting')));
         }
-        if (callUp) setLink((l) => (l === 'live' ? l : 'live'));
+        // A media connection can stay "connected" for a while after the other side's page is gone, so the ICE
+        // state alone is not proof the host is there. Recent data from the host is, and a host that told us it
+        // is away (app switched, phone locked) is given the long window it asked for. Otherwise the room keeps
+        // saying the host is reconnecting instead of pretending everything is fine.
+        const quietLimit = (st.away && st.away[st.hostPeer]) ? 300000 : 15000;
+        const heard = st.seen[st.hostPeer] ? now - st.seen[st.hostPeer] : Infinity;
+        // Being connected is not the same as being there: a data channel and a media connection can both stay
+        // "open" for minutes after the other page is gone. Only recent data proves the host is present.
+        const hostLive = (connOpen || callUp) && heard <= quietLimit;
+        if (hostLive) { st.hostGoneAt = 0; setLink((l) => (l === 'live' ? l : 'live')); }
       }
       // Anyone with no live data link and no live call is no longer in the meeting. Sweeping here means a tile
       // and a People row cannot outlive the connection that created them, including after an abrupt drop where
@@ -445,7 +531,8 @@ export default function useMeeting({ name, code, isHost: isHostProp, claim, stre
           const c = st.conns[id]; const call = st.calls[id];
           const pc = call && call.peerConnection;
           const live = !!(c && c.open) || !!(call && (call.open || (pc && ['new', 'connecting', 'connected'].includes(pc.connectionState))));
-          if (live) keep[id] = v; else changed = true;
+          const hostGrace = !st.isHost && id === st.hostPeer && st.hostGoneAt && Date.now() - st.hostGoneAt < HOST_GRACE;
+          if (live || hostGrace) keep[id] = v; else changed = true;
         }
         return changed ? keep : r;
       });
@@ -481,7 +568,12 @@ export default function useMeeting({ name, code, isHost: isHostProp, claim, stre
                 pc.restartIce && pc.restartIce();
               } catch {}
             }
-          } else if (st.iceTries && st.iceTries[pid]) delete st.iceTries[pid];
+          } else if (st.iceTries && st.iceTries[pid]) {
+            // The link recovered. Put the candidate policy back to all: a relay-only link that stays relay-only
+            // for the rest of the call keeps every later renegotiation on somebody else's data for nothing.
+            delete st.iceTries[pid];
+            try { const cfg = pc.getConfiguration(); if (cfg.iceTransportPolicy === 'relay') { cfg.iceTransportPolicy = 'all'; pc.setConfiguration(cfg); } } catch {}
+          }
         } catch {}
       }
       setNetQ((o) => (JSON.stringify(o) === JSON.stringify(q) ? o : q));
@@ -537,7 +629,7 @@ export default function useMeeting({ name, code, isHost: isHostProp, claim, stre
       const retrySignal = () => { if (st.left || st.peer !== peer || peer.destroyed) return; if (peer.disconnected) { try { peer.reconnect(); } catch {} setTimeout(retrySignal, 3000); } };
       peer.on('disconnected', () => { if (st.opened) setTimeout(retrySignal, 800); });
       peer.on('open', () => {
-        st.opened = true;
+        st.opened = true; st.signalDown = false; st.idHeld = false;
         setMyId(peer.id); setStatus('live');
         if (mode === 'member') callPeer(hostId);
         else {
@@ -586,27 +678,54 @@ export default function useMeeting({ name, code, isHost: isHostProp, claim, stre
       });
       peer.on('error', (e) => {
         if (e.type === 'unavailable-id' && mode === 'claim') {
-          // The code is held by an interim host: join as a member, then ask to reclaim host with the token.
+          // Either our own stale registration after a suspend, or an interim host still holding the code.
+          // Try to take the id back first, because after a suspend the stale entry clears within seconds;
+          // only after that does it make sense to join as a member and ask the live host to hand host back.
+          st.idTries = (st.idTries || 0) + 1;
           try { peer.destroy(); } catch {}
-          st.claiming = 'want'; st.isHost = false; st.hostPeer = hostId;
-          boot('member');
+          if (st.idTries <= 4) {
+            setTimeout(() => { if (!st.left && !st.isHost) boot('claim'); }, Math.min(6000, 700 * st.idTries));
+          } else {
+            st.idTries = 0; st.claiming = 'want'; st.isHost = false; st.hostPeer = hostId;
+            boot('member');
+          }
         } else if (e.type === 'unavailable-id') {
           // Almost always our own stale registration on the signalling server after a suspend, not another
-          // person. Retry the same id a few times with a delay before this can ever be shown as a real clash.
-          st.idTries = (st.idTries || 0) + 1;
-          if (st.idTries <= 5) {
-            setTimeout(() => {
-              if (st.left) return;
-              try { peer.destroy(); } catch {}
-              boot(mode);
-            }, 1500 * st.idTries);
-          } else finish('This meeting code is already in use. Start a new meeting.');
+          // person. The room's identity is never given up over this: retry the same id with a backoff that
+          // settles at 12 seconds and keep the room mounted. Guests stay where they are and redial.
+          st.idTries = (st.idTries || 0) + 1; st.idHeld = st.idTries > 3; bump();
+          setTimeout(() => {
+            if (st.left) return;
+            try { peer.destroy(); } catch {}
+            boot(mode);
+          }, Math.min(12000, 1200 * st.idTries));
         }
         // The host's peer is not registered on the signalling server this second: a backgrounded host, a
         // reconnect in progress, a dropped socket. That is not the meeting ending, and telling a guest so
         // was wrong. Keep the room open and keep trying; only an explicit end from the host ends it.
-        else if (e.type === 'peer-unavailable') { if (!st.isHost) { st.hostUp = false; setLink((l) => (l === 'waiting' ? l : 'waiting')); } }
-        else if (e.type === 'network' || e.type === 'server-error' || e.type === 'socket-error') { if (st.opened) setTimeout(retrySignal, 2000); else finish('Could not reach the meeting server. Check your internet and try again.'); }
+        else if (e.type === 'peer-unavailable') {
+          if (st.isHost) return;
+          if (st.claiming === 'want') {
+            // We hold this room's host token and nobody is answering the code id, so whatever is holding it is
+            // our own dead registration. Take the room's identity back instead of waiting for a host that is us.
+            st.claiming = ''; st.takeTries = (st.takeTries || 0) + 1;
+            setTimeout(() => { if (!st.left && !st.isHost) { try { st.peer.destroy(); } catch {} boot('claim'); } }, Math.min(15000, 900 * st.takeTries));
+            return;
+          }
+          st.hostUp = false;
+          setLink((l) => (l === 'waiting' ? l : (st.hostGoneAt ? 'reconnecting' : 'waiting')));
+        }
+        // A bad signal moment is not the meeting ending. Rebuild the signalling connection with a backoff and
+        // keep the room mounted; the people already connected keep talking to each other meanwhile.
+        else if (e.type === 'network' || e.type === 'server-error' || e.type === 'socket-error') {
+          st.signalTries = (st.signalTries || 0) + 1; st.signalDown = true; bump();
+          if (!st.isHost && !st.left) setLink((l) => (l === 'reconnecting' ? l : 'reconnecting'));
+          setTimeout(() => {
+            if (st.left || st.peer !== peer || peer.destroyed) return;
+            if (peer.disconnected) { try { peer.reconnect(); } catch {} }
+            else if (!peer.open) { try { peer.destroy(); } catch {} boot(mode); }
+          }, Math.min(15000, 1500 * (st.signalTries || 1)));
+        }
       });
     };
     // Credentials first (capped at 1.5s, null when no key is configured), then the peer, so the first
@@ -617,7 +736,7 @@ export default function useMeeting({ name, code, isHost: isHostProp, claim, stre
       boot(st.isHost ? 'host' : claim ? 'claim' : 'member');
     })();
 
-    return () => { if (!st.handover) { try { st.bye && st.bye(); } catch {} } st.unbye && st.unbye(); if (st.screen) { try { st.screen.stop(); } catch {} st.screen = null; } clearInterval(st.watch); clearInterval(st.netw); st.left = true; if (isApp()) callServiceStop(); try { st.peer.destroy(); } catch {} if (st.desk) { try { st.desk.destroy(); } catch {} st.desk = null; } st.conns = {}; st.calls = {}; };
+    return () => { if (!st.handover) { try { st.bye && st.bye(); } catch {} } st.unbye && st.unbye(); if (st.screen) { try { st.screen.stop(); } catch {} st.screen = null; } clearInterval(st.watch); clearInterval(st.netw); if (st.hbWorker) { try { st.hbWorker.terminate(); } catch {} st.hbWorker = null; } st.left = true; if (isApp()) callServiceStop(); try { st.peer.destroy(); } catch {} if (st.desk) { try { st.desk.destroy(); } catch {} st.desk = null; } st.conns = {}; st.calls = {}; };
   }, [name, code, isHostProp, claim, stream]);
 
   const bcast = (msg) => Object.values(S.current.conns).forEach((c) => c.open && c.send(msg));
@@ -651,7 +770,12 @@ export default function useMeeting({ name, code, isHost: isHostProp, claim, stre
       } else if (isMic) {
         const cur = stream.getAudioTracks().find((t) => t.readyState === 'live' && t.label);
         if (cur) cur.enabled = true;
-        else { const t = await getTrack('audio'); stream.addTrack(t); swapTrack('audio', t); }
+        else {
+          // Drop the dead line first. Adding a fresh track beside a stopped one left two audio tracks in the
+          // local stream, and every later swap picked whichever one came first.
+          stream.getAudioTracks().forEach((x) => { if (x.readyState !== 'live') stream.removeTrack(x); });
+          const t = await getTrack('audio'); stream.addTrack(t); swapTrack('audio', t);
+        }
         st.mic = true; setMic(true);
       } else {
         // The camera picked while it was off is the one to open now.
@@ -662,7 +786,7 @@ export default function useMeeting({ name, code, isHost: isHostProp, claim, stre
         setTimeout(applyQuality, 500); setLocalView(stream);
       }
       bcast({ t: 'state', mic: st.mic, cam: st.cam });
-    } catch { /* device unavailable */ }
+    } catch (e) { setDevErr(deviceMsg(kind, e)); setTimeout(() => setDevErr(''), 5000); }
     st['b' + kind] = false;
   };
   S.current.toggleDev = toggleDevice;
@@ -685,7 +809,7 @@ export default function useMeeting({ name, code, isHost: isHostProp, claim, stre
         if (effect && effect !== 'none') chooseEffect(effect);
         setTimeout(applyQuality, 400);
       }
-    } catch { /* that camera is not available; stay on the current one */ }
+    } catch { setDevErr('This device could not switch to the other camera.'); setTimeout(() => setDevErr(''), 5000); }
     st.bfacing = false;
   };
   S.current.flipCam = flipCam;
@@ -714,7 +838,7 @@ export default function useMeeting({ name, code, isHost: isHostProp, claim, stre
         setPicked((p) => ({ ...p, [kind]: id }));
         bcast({ t: 'state', mic: st.mic, cam: st.cam });
       }
-    } catch { /* device gone or refused */ }
+    } catch (e) { setDevErr(deviceMsg(kind, e)); setTimeout(() => setDevErr(''), 5000); }
     st['bpick' + kind] = false;
   };
   S.current.pickDevice = pickDevice;
@@ -747,16 +871,11 @@ export default function useMeeting({ name, code, isHost: isHostProp, claim, stre
   }, [cam, mic]);
   // Flip belongs to touch devices only, and only when a real back lens exists. A laptop with two
   // webcams reports two video inputs too, so the camera track's own capabilities decide.
-  useEffect(() => {
-    if (!isTouch || !cam) { setCanFlip(false); return undefined; }
-    const t = stream.getVideoTracks()[0];
-    let fm = null;
-    try { fm = t && t.getCapabilities ? t.getCapabilities().facingMode : null; } catch {}
-    if (Array.isArray(fm)) { setCanFlip(fm.includes('environment')); return undefined; }
-    let dead = false;
-    navigator.mediaDevices.enumerateDevices().then((ds) => { if (!dead) setCanFlip(ds.filter((d) => d.kind === 'videoinput').length > 1); }).catch(() => {});
-    return () => { dead = true; };
-  }, [cam, isTouch]);
+  // A phone or tablet with a camera on always offers the switch. Guessing from facingMode capabilities or the
+  // device count hid the control on devices that do have a second camera (and on browsers that report one
+  // entry), which is exactly what happened on his phone and tablet. If the switch itself fails, the person is
+  // told rather than left wondering whether the tap registered.
+  useEffect(() => { setCanFlip(!!isTouch && !!cam); }, [cam, isTouch]);
   // Phone rotated: get a fresh camera frame in the new orientation (the tiles then follow the new real size).
   useEffect(() => {
     const phone = window.matchMedia('(pointer: coarse)').matches && Math.min(window.screen.width, window.screen.height) < 820;
@@ -777,7 +896,7 @@ export default function useMeeting({ name, code, isHost: isHostProp, claim, stre
     window.addEventListener('resize', on); window.addEventListener('orientationchange', on);
     return () => { clearTimeout(t); window.removeEventListener('resize', on); window.removeEventListener('orientationchange', on); };
   }, [stream]);
-  const react = (e) => { addFloat(e, 'You'); bcast({ t: 'react', e }); };
+  const react = (e) => { addFloat(e, 'You', 'me'); bcast({ t: 'react', e }); };
   const chooseEffect = async (kind) => {
     const st = S.current;
     setEffErr('');
@@ -793,7 +912,9 @@ export default function useMeeting({ name, code, isHost: isHostProp, claim, stre
       const src = stream.getVideoTracks()[0];
       const e = await startEffect(src, kind, setEffFps);
       st.effStop = e.stop; st.effTrack = e.track;
-      if (!st.screen) { swapVideo(e.track); setLocalView(new MediaStream([e.track])); }
+      // The local preview keeps its audio tracks: dropping them silenced the speaker ring and the mic meter
+      // on your own tile as soon as an effect was chosen.
+      if (!st.screen) { swapVideo(e.track); setLocalView(new MediaStream([e.track, ...stream.getAudioTracks()])); }
       setEffErr('');
     } catch (err) { setEffect('none'); setEffErr('This browser cannot run the effect on this device.'); }
   };
@@ -801,9 +922,17 @@ export default function useMeeting({ name, code, isHost: isHostProp, claim, stre
   const toggleCam = () => toggleDevice('video');
   const canChat = () => { const st = S.current; return st.hs.chat || st.isHost || st.cohosts.has(myId); };
   const sendMessage = (text, reply) => {
-    if (!canChat()) return;
-    bcast({ t: 'chat', name, text, reply });
-    setMessages((m) => [...m, { from: 'You', text, reply }]);
+    if (!canChat()) return 'The host turned chat off for this meeting.';
+    const st = S.current;
+    const id = Math.random().toString(36).slice(2, 10);
+    // Every message is logged with an id so it can be replayed to someone who joins later, and so a message
+    // arriving twice is not shown twice.
+    st.log = [...(st.log || []), { id, from: name, text, reply }].slice(-40);
+    setMessages((m) => [...m, { id, from: 'You', text, reply }]);
+    const open = Object.values(st.conns).filter((c) => c.open);
+    if (!open.length) return 'Nobody else is in the meeting yet, so this message was not sent to anyone.';
+    open.forEach((c) => { try { c.send({ t: 'chat', id, name, text, reply }); } catch {} });
+    return '';
   };
   // Screen share: swap the outgoing video track on every call in the mesh
   const swapVideo = (track) =>
@@ -816,6 +945,7 @@ export default function useMeeting({ name, code, isHost: isHostProp, claim, stre
     if (!st.screen) return;
     const tr = st.screen; st.screen = null;
     tr.onended = null; tr.stop();
+    if (st.screenAudio) { try { st.screenAudio.stop(); } catch {} st.screenAudio = null; swapTrack('audio', stream.getAudioTracks()[0] || blank('audio')); }
     if (st.nativeStop) { st.nativeStop(); st.nativeStop = null; }
     swapVideo(st.effTrack || stream.getVideoTracks()[0] || blank('video'));
     setLocalView(st.effTrack ? new MediaStream([st.effTrack]) : stream); setSharing(false);
@@ -833,13 +963,18 @@ export default function useMeeting({ name, code, isHost: isHostProp, claim, stre
         // Firefox and Safari reject width/height/frameRate constraints on display capture
         // (OverconstrainedError), so ask plainly first and only add limits where accepted.
         let d;
-        try { d = await navigator.mediaDevices.getDisplayMedia({ video: { frameRate: { ideal: 15, max: 30 } }, audio: false }); }
-        catch (e) { if (e && e.name === 'OverconstrainedError') d = await navigator.mediaDevices.getDisplayMedia({ video: true, audio: false }); else throw e; }
+        // Ask for the screen's sound too: presenting a video was silent for everyone because only the picture
+        // was ever captured. Browsers that cannot share audio simply return the video track.
+        try { d = await navigator.mediaDevices.getDisplayMedia({ video: { frameRate: { ideal: 15, max: 30 } }, audio: true }); }
+        catch (e) { if (e && e.name === 'OverconstrainedError') d = await navigator.mediaDevices.getDisplayMedia({ video: true, audio: true }); else throw e; }
         tr = d && d.getVideoTracks()[0];
         if (!tr) { d && d.getTracks().forEach((t) => t.stop()); return 'The browser did not provide a screen video track.'; }
       }
       try { tr.contentHint = 'detail'; } catch {}
       st.screen = tr;
+      // The display's own audio replaces the microphone while presenting, and comes back afterwards.
+      const dispAudio = d && d.getAudioTracks ? d.getAudioTracks()[0] : null;
+      if (dispAudio) { st.screenAudio = dispAudio; swapTrack('audio', dispAudio); }
       
       swapVideo(tr);
       setLocalView(new MediaStream([tr])); setSharing(true);
@@ -881,10 +1016,14 @@ export default function useMeeting({ name, code, isHost: isHostProp, claim, stre
     if (!file) return 'No file';
     if (!canChat()) return 'The host turned chat off.';
     if (file.size > MAX_FILE) return 'File is too large (maximum 10 MB).';
-    if (!Object.keys(S.current.conns).length) return 'Nobody else is in the meeting yet.';
+    const add = () => setMessages((m) => [...m, { from: 'You', file: { name: file.name, size: file.size, url: URL.createObjectURL(file), img: /^image\/(png|jpe?g|gif|webp)$/.test(file.type || '') } }]);
+    // Alone in the call there is nobody to send to, but the file still belongs in this chat window: showing it,
+    // with an honest note, is the difference between "attached" and "nothing happened at all".
+    const others = Object.values(S.current.conns).filter((c) => c.open);
+    if (!others.length) { add(); return 'Nobody else is in the meeting yet, so this file was not shared with anyone.'; }
     const data = await file.arrayBuffer();
-    bcast({ t: 'file', from: name, name: file.name, size: file.size, type: file.type, data });
-    setMessages((m) => [...m, { from: 'You', file: { name: file.name, size: file.size, url: URL.createObjectURL(file), img: /^image\/(png|jpe?g|gif|webp)$/.test(file.type) } }]);
+    others.forEach((c) => { try { c.send({ t: 'file', from: name, name: file.name, size: file.size, type: file.type, data }); } catch {} });
+    add();
     return '';
   };
   // Host-only actions
@@ -965,7 +1104,16 @@ export default function useMeeting({ name, code, isHost: isHostProp, claim, stre
     }
     const hc = st.conns[st.hostPeer]; if (hc && hc.open) hc.send({ t: 'reqres', kind: a.kind, ok: done });
   };
-  const nextHostId = () => { const c = S.current.conns; return Object.keys(c).find((k) => c[k].open); };
+  // Handover picks a co-host first, then whoever has been in the room longest, never just the first
+  // connection in object order.
+  const nextHostId = () => {
+    const st = S.current; const open = Object.keys(st.conns).filter((k) => st.conns[k].open);
+    if (!open.length) return undefined;
+    const co = open.find((k) => st.cohosts.has(k));
+    if (co) return co;
+    const joined = (id) => { const a = (st.attend || []).find((x) => x.id === id && !x.left); return a ? a.joined : Number.MAX_SAFE_INTEGER; };
+    return open.slice().sort((a, b) => joined(a) - joined(b))[0];
+  };
   const leaveAsHost = () => {
     const st = S.current; const id = nextHostId();
     if (!st.isHost || !id) return false;
@@ -1048,7 +1196,7 @@ export default function useMeeting({ name, code, isHost: isHostProp, claim, stre
   const votePoll = (pid, i) => {
     const st = S.current; const p = st.polls.find((x) => x.id === pid);
     if (!p || !p.open) return;
-    p.votes[myId || 'me'] = i; bcast({ t: 'vote', pid, i }); bump();
+    p.votes[myId || 'self'] = i; bcast({ t: 'vote', pid, i }); bump();
   };
   const closePoll = (pid) => {
     const st = S.current; const p = st.polls.find((x) => x.id === pid);
@@ -1072,5 +1220,5 @@ export default function useMeeting({ name, code, isHost: isHostProp, claim, stre
   const moveToRoom = (id, n) => { if (!S.current.isHost) return; const a = { ...S.current.rooms }; if (n) a[id] = n; else delete a[id]; S.current.rooms = a; bcast({ t: 'bo', assign: a }); bump(); };
   const closeRooms = () => { if (!S.current.isHost) return; S.current.rooms = {}; bcast({ t: 'bo', assign: {} }); bump(); };
   const sv = S.current;
-  return { link, retryLink, netQ, effect, effFps, effErr, chooseEffect, hs: sv.hs, can, setHs, canChat, micLocked: !!sv.lockMic && !sv.mic, requestShare, answerShareReq, startGrantedShare, shareReqs: sv.shareReqs, shareGrant: !!sv.shareOk, shareAsked: !!sv.shareAsked, shareDenied: sv.shareDenied || 0, wb: sv.wb, wbAllow: sv.wbAllow, canDraw, wbOpen, wbOpenPing: sv.wbOpenPing || 0, wbStroke, wbClear, wbSetAllow, wbUndo, wbRedo: wbRedoFn, wbRedoLen: (sv.wbRedo || []).length, myIdWb: myId, setOnBoard: (f) => { S.current.onBoard = f; }, downloadAttendance, mode: sv.mode, waiting: sv.waiting, isWaiting: sv.isWaiting, canMod, cohosts: sv.cohosts, admit, setMode, setCohost, floats, react, setRoomsMap, moveToRoom, leaveAsHost, nextHostName: (() => { const id = nextHostId(); return id && remotes[id] ? remotes[id].name || 'Guest' : ''; })(), ask, answerAsk, askUser, reqs: S.current.reqs, hands: sv.hands, hand: sv.hand, toggleHand, lowerHand, polls: sv.polls, createPoll, votePoll, closePoll, myId, rooms: sv.rooms, myRoom, canSee, splitRooms, visitRoom, closeRooms, sendFile, localView, sharing, startShare, stopShare, remotes, messages, mic, cam, status, endReason, hostId: S.current.hostPeer, isHost: S.current.isHost, toggleMic, toggleCam, facing, canFlip, flipCam, isTouch, devs, picked, pickDevice, sendMessage, actions, endForAll };
+  return { link, retryLink, devErr, hostReconnecting: !!sv.hostGoneAt && !sv.isHost, roomNotice: sv.idHeld ? 'Reconnecting the room - nobody has been dropped.' : (sv.signalDown ? 'Reconnecting to the meeting server...' : ''), netQ, effect, effFps, effErr, chooseEffect, hs: sv.hs, can, setHs, canChat, micLocked: !!sv.lockMic && !sv.mic, requestShare, answerShareReq, startGrantedShare, shareReqs: sv.shareReqs, shareGrant: !!sv.shareOk, shareAsked: !!sv.shareAsked, shareDenied: sv.shareDenied || 0, wb: sv.wb, wbAllow: sv.wbAllow, canDraw, wbOpen, wbOpenPing: sv.wbOpenPing || 0, wbStroke, wbClear, wbSetAllow, wbUndo, wbRedo: wbRedoFn, wbRedoLen: (sv.wbRedo || []).length, myIdWb: myId, setOnBoard: (f) => { S.current.onBoard = f; }, downloadAttendance, mode: sv.mode, waiting: sv.waiting, isWaiting: sv.isWaiting, canMod, cohosts: sv.cohosts, admit, setMode, setCohost, floats, react, setRoomsMap, moveToRoom, leaveAsHost, nextHostName: (() => { const id = nextHostId(); return id && remotes[id] ? remotes[id].name || 'Guest' : ''; })(), ask, answerAsk, askUser, reqs: S.current.reqs, hands: sv.hands, hand: sv.hand, toggleHand, lowerHand, polls: sv.polls, createPoll, votePoll, closePoll, myId, rooms: sv.rooms, myRoom, canSee, splitRooms, visitRoom, closeRooms, sendFile, localView, sharing, startShare, stopShare, remotes, messages, mic, cam, status, endReason, hostId: S.current.hostPeer, isHost: S.current.isHost, toggleMic, toggleCam, facing, canFlip, flipCam, isTouch, devs, picked, pickDevice, sendMessage, actions, endForAll };
 }
