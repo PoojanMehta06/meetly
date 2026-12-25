@@ -1,7 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { UndoIcon, RedoIcon, HandIcon } from './Icons.jsx';
 
 const W = 1600, H = 900;
+const BG = '#FBF7EC';
 const COLORS = ['#111111', '#d93025', '#1a73e8', '#188038', '#f9ab00', '#9334e6'];
 const FONT = 'Manrope, system-ui, -apple-system, sans-serif';
 
@@ -65,8 +67,13 @@ function imageFor(src) {
 
 // Full-board draw. Pen items keep a cached Path2D keyed by point count, so a long session stays cheap:
 // only the stroke being drawn is rebuilt.
-export function drawAll(ctx, items, bg, page = 0, paths) {
+export function drawAll(ctx, items, bg, page = 0, paths, margin = false) {
   ctx.fillStyle = bg; ctx.fillRect(0, 0, W, H);
+  // Ruled paper: the same look the board was picked for. The margin rule only on wide screens - on a phone
+  // it would cut through whatever is being drawn.
+  ctx.strokeStyle = 'rgba(17,17,17,.07)'; ctx.lineWidth = 1;
+  for (let y = 30; y < H; y += 30) { ctx.beginPath(); ctx.moveTo(0, y + 0.5); ctx.lineTo(W, y + 0.5); ctx.stroke(); }
+  if (margin) { ctx.strokeStyle = 'rgba(217,48,37,.18)'; ctx.beginPath(); ctx.moveTo(64.5, 0); ctx.lineTo(64.5, H); ctx.stroke(); }
   ctx.lineCap = 'round'; ctx.lineJoin = 'round';
   items.forEach((it) => {
     if ((it.pg | 0) !== page) return;
@@ -88,6 +95,14 @@ export function drawAll(ctx, items, bg, page = 0, paths) {
 }
 
 const SHAPES = [['rect', 'Rectangle'], ['ellipse', 'Circle'], ['line', 'Line'], ['arrow', 'Arrow']];
+const ShapeGlyph = ({ k, size = 14 }) => (
+  <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" aria-hidden="true">
+    {k === 'rect' && <rect x="3.5" y="5.5" width="17" height="13" rx="2" />}
+    {k === 'ellipse' && <circle cx="12" cy="12" r="8.5" />}
+    {k === 'line' && <path d="M4 20L20 4" strokeLinecap="round" />}
+    {k === 'arrow' && <><path d="M4 20L20 4" strokeLinecap="round" /><path d="M13 4h7v7" strokeLinecap="round" strokeLinejoin="round" /></>}
+  </svg>
+);
 const uid = () => Math.random().toString(36).slice(2, 10);
 
 export default function Whiteboard({ strokes, canDraw, isHost, canMod, allow, onStroke, onClear, onAllow, onUndo, onRedo, canRedo, who, onItem, onDel, page = 0, onPage, lasers = {}, onLaser, me = 'me', ver = 0 }) {
@@ -96,6 +111,10 @@ export default function Whiteboard({ strokes, canDraw, isHost, canMod, allow, on
   const stage = useRef();
   const [tool, setTool] = useState('pen'); // pen | eraser | shape | text | laser | pan
   const [shape, setShape] = useState('rect');
+  const [shapeOpen, setShapeOpen] = useState(false);
+  const [menuPos, setMenuPos] = useState(null);
+  const shapeWrap = useRef(null);
+  const [wide, setWide] = useState(() => (typeof window === 'undefined' ? true : window.matchMedia('(min-width: 761px)').matches));
   const [color, setColor] = useState(COLORS[0]);
   const [size, setSize] = useState(4);
   const [esize, setEsize] = useState(30);
@@ -130,7 +149,7 @@ export default function Whiteboard({ strokes, canDraw, isHost, canMod, allow, on
       if (cvs && (dirty.current || fx || hadFx.current)) {
         dirty.current = false;
         const ctx = cvs.getContext('2d');
-        drawAll(ctx, strokes, '#ffffff', page | 0, paths.current);
+        drawAll(ctx, strokes, BG, page | 0, paths.current, wide);
         // shape being dragged
         if (drag.current && drag.current.moved) {
           drawShape(ctx, { ...drag.current.item, x2: drag.current.x2, y2: drag.current.y2 });
@@ -156,11 +175,21 @@ export default function Whiteboard({ strokes, canDraw, isHost, canMod, allow, on
     };
     raf = requestAnimationFrame(frame);
     return () => { stop = true; cancelAnimationFrame(raf); };
-  }, [strokes, page, lasers, me]);
+  }, [strokes, page, lasers, me, wide]);
 
   // The board's item list is mutated in place by the meeting hook, so identity alone cannot say whether
   // anything changed: `ver` is the hook's own counter and changes on every add, delete and pen point batch.
   useEffect(() => { dirty.current = true; }, [strokes, page, ver]);
+  useEffect(() => { const mq = window.matchMedia('(min-width: 761px)'); const f = () => { setWide(mq.matches); dirty.current = true; }; mq.addEventListener('change', f); return () => mq.removeEventListener('change', f); }, []);
+  // The shape list closes on a pick or on a press anywhere else.
+  useEffect(() => {
+    if (!shapeOpen) return undefined;
+    const off = (e) => { if (shapeWrap.current && shapeWrap.current.contains(e.target)) return; setShapeOpen(false); };
+    const esc = (e) => { if (e.key === 'Escape') setShapeOpen(false); };
+    document.addEventListener('pointerdown', off);
+    document.addEventListener('keydown', esc);
+    return () => { document.removeEventListener('pointerdown', off); document.removeEventListener('keydown', esc); };
+  }, [shapeOpen]);
   // Board scale, for the size preview dot and the tag positions.
   useEffect(() => {
     const measure = () => { const r = cv.current && cv.current.getBoundingClientRect(); if (r && r.width) setScale(r.width / W); };
@@ -273,7 +302,7 @@ export default function Whiteboard({ strokes, canDraw, isHost, canMod, allow, on
   };
   const exportPng = () => {
     const out = document.createElement('canvas'); out.width = W; out.height = H;
-    drawAll(out.getContext('2d'), strokes, '#ffffff', page | 0);
+    drawAll(out.getContext('2d'), strokes, BG, page | 0, null, wide);
     out.toBlob((b) => { const u = URL.createObjectURL(b); const a = document.createElement('a'); a.href = u; a.download = 'meetly-whiteboard.png'; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(u), 2000); });
   };
 
@@ -283,44 +312,73 @@ export default function Whiteboard({ strokes, canDraw, isHost, canMod, allow, on
   return (
     <div className="boardwrap slide-up">
       <div className="boardbar">
-        <button className={'btn small' + (tool === 'pen' ? ' primary' : '')} aria-pressed={tool === 'pen'} onClick={() => setTool('pen')}>Pen</button>
-        <button className={'btn small' + (eraseMode ? ' primary' : '')} aria-pressed={eraseMode} onClick={() => setTool('eraser')}>Eraser</button>
-        <div className="shapes">
-          {SHAPES.map(([k, label]) => (
-            <button key={k} className={'btn small' + (tool === 'shape' && shape === k ? ' primary' : '')} title={label} aria-label={label}
-              onClick={() => { setTool('shape'); setShape(k); }}>{label}</button>
-          ))}
+        <div className="barrow">
+        <div className="grp">
+          <button className={'btn small' + (tool === 'pen' ? ' primary' : '')} aria-pressed={tool === 'pen'} onClick={() => setTool('pen')}>Pen</button>
+          <button className={'btn small' + (eraseMode ? ' primary' : '')} aria-pressed={eraseMode} onClick={() => setTool('eraser')}>Eraser</button>
+          <button className={'btn small' + (tool === 'text' ? ' primary' : '')} aria-pressed={tool === 'text'} onClick={() => setTool('text')}>Text</button>
+          <button className={'btn small' + (tool === 'laser' ? ' primary' : '')} aria-pressed={tool === 'laser'} onClick={() => setTool('laser')} title="Laser pointer: trails and fades, draws nothing">Laser</button>
+          <button className={'btn small icon' + (tool === 'pan' ? ' primary' : '')} aria-pressed={tool === 'pan'} title="Pan the board" aria-label="Pan the board" onClick={() => setTool('pan')}><HandIcon size={14} /></button>
+          <div className="shapes" ref={shapeWrap}>
+            <button type="button" className={'btn small shapebtn' + (tool === 'shape' ? ' primary' : '')} aria-haspopup="menu" aria-expanded={shapeOpen}
+              aria-label={'Shapes: ' + (SHAPES.find(([k]) => k === shape) || [])[1]}
+              onClick={(e) => {
+                if (shapeOpen) { setShapeOpen(false); return; }
+                const r = e.currentTarget.getBoundingClientRect();
+                const w = Math.min(200, window.innerWidth - 16);
+                setMenuPos({ left: Math.max(8, Math.min(r.left, window.innerWidth - 8 - w)), top: Math.min(r.bottom + 6, window.innerHeight - 8 - 4 * 44), width: w });
+                setShapeOpen(true);
+              }}>
+              <ShapeGlyph k={shape} /><span className="shapename">{(SHAPES.find(([k]) => k === shape) || [])[1]}</span><i className="caret" aria-hidden="true">▾</i>
+            </button>
+            {shapeOpen && menuPos && createPortal((
+              <div className="shapemenu" role="menu" style={{ position: 'fixed', left: menuPos.left + 'px', top: menuPos.top + 'px', width: menuPos.width + 'px' }}>
+                {SHAPES.map(([k, label]) => (
+                  <button key={k} type="button" role="menuitemradio" aria-checked={shape === k} className={'shapeitem' + (shape === k ? ' on' : '')}
+                    onClick={() => { setShape(k); setTool('shape'); setShapeOpen(false); }}><ShapeGlyph k={k} /> {label}{shape === k ? ' ✓' : ''}</button>
+                ))}
+              </div>
+            ), document.body)}
+          </div>
         </div>
-        <button className={'btn small' + (tool === 'text' ? ' primary' : '')} aria-pressed={tool === 'text'} onClick={() => setTool('text')}>Text</button>
-        <button className={'btn small' + (tool === 'laser' ? ' primary' : '')} aria-pressed={tool === 'laser'} onClick={() => setTool('laser')} title="Laser pointer: trails and fades, draws nothing">Laser</button>
-        <button className={'btn small icon' + (tool === 'pan' ? ' primary' : '')} aria-pressed={tool === 'pan'} title="Pan the board" aria-label="Pan the board" onClick={() => setTool('pan')}><HandIcon size={14} /></button>
-        <span className="wbbreak" aria-hidden="true" />
-        {COLORS.map((c) => <button key={c} className={'swatch' + (color === c ? ' on' : '')} style={{ background: c }} aria-label={'Colour ' + c} onClick={() => setColor(c)} />)}
-        <label className="customswatch" title="Custom colour">
-          <input type="color" value={color} aria-label="Custom colour" onChange={(e) => setColor(e.target.value)} />
-        </label>
-        <label className="sizectl">
-          <input type="range" min={eraseMode ? 8 : tool === 'text' ? 14 : 1} max={eraseMode ? 120 : tool === 'text' ? 96 : 30} step="1" value={activeSize}
-            aria-label={eraseMode ? 'Eraser size' : tool === 'text' ? 'Text size' : 'Pen size'}
-            onChange={(e) => { const v = +e.target.value; eraseMode ? setEsize(v) : tool === 'text' ? setTsize(v) : setSize(v); }} />
-          <span className="sizedot" aria-hidden="true"><i style={{ width: Math.max(2, activeSize * scale), height: Math.max(2, activeSize * scale), background: eraseMode ? 'transparent' : color, border: eraseMode ? '1.5px solid #888' : 'none' }} /></span>
-          <b>{activeSize}</b></label>
-        <button className="btn small icon" aria-label="Undo my last stroke" disabled={!canDraw || !strokes.some((s) => s.by === 'me')} title="Undo my last stroke" onClick={onUndo}><UndoIcon size={14} /></button>
-        <button className="btn small icon" aria-label="Redo my stroke" disabled={!canDraw || !canRedo} title="Redo my stroke" onClick={onRedo}><RedoIcon size={14} /></button>
-        <span className="wbbreak" aria-hidden="true" />
-        <div className="pages" aria-label="Board pages">
-          <button className="btn small icon" aria-label="Previous board" disabled={page <= 0} onClick={() => onPage(page - 1)}>‹</button>
-          <span className="pageno">Board {(page | 0) + 1} of {pages}</span>
-          <button className="btn small icon" aria-label="Next board" disabled={page >= 20} onClick={() => onPage(page + 1)}>›</button>
-          <button className="btn small" title="Add another board" onClick={() => onPage(Math.max(pages, page + 1))}>+</button>
+        <div className="spacer" />
+        <div className="inkcard">
+          {COLORS.map((c) => <button key={c} className={'swatch' + (color === c ? ' on' : '')} style={{ background: c }} aria-label={'Colour ' + c} onClick={() => setColor(c)} />)}
+          <label className="customswatch" title="Custom colour">
+            <input type="color" value={color} aria-label="Custom colour" onChange={(e) => setColor(e.target.value)} />
+          </label>
+          <span className="sizectl">
+            <input type="range" min={eraseMode ? 8 : tool === 'text' ? 14 : 1} max={eraseMode ? 120 : tool === 'text' ? 96 : 30} step="1" value={activeSize}
+              aria-label={eraseMode ? 'Eraser size' : tool === 'text' ? 'Text size' : 'Pen size'}
+              onChange={(e) => { const v = +e.target.value; eraseMode ? setEsize(v) : tool === 'text' ? setTsize(v) : setSize(v); }} />
+            <b>{activeSize}</b>
+          </span>
         </div>
-        <label className="btn small filebtn" title="Insert an image onto the board">Image
-          <input type="file" accept="image/*" onChange={(e) => { pickImage(e.target.files && e.target.files[0]); e.target.value = ''; }} />
-        </label>
-        <span className="sp" />
-        {isHost && <label className="allow"><input type="checkbox" checked={allow} onChange={(e) => onAllow(e.target.checked)} /> Everyone can draw</label>}
-        {canMod && <button className="btn small danger" onClick={onClear}>Clear</button>}
-        <button className="btn small" onClick={exportPng}>Export PNG</button>
+        </div>
+        <div className="barrow">
+        <div className="grp actions">
+          <button className="btn small icon" aria-label="Undo my last stroke" disabled={!canDraw || !strokes.some((s) => s.by === 'me')} title="Undo my last stroke" onClick={onUndo}><UndoIcon size={14} /></button>
+          <button className="btn small icon" aria-label="Redo my stroke" disabled={!canDraw || !canRedo} title="Redo my stroke" onClick={onRedo}><RedoIcon size={14} /></button>
+          <span className="pages" aria-label="Board pages">
+            <button className="btn small icon" aria-label="Previous board" disabled={page <= 0} onClick={() => onPage(page - 1)}>‹</button>
+            <span className="pageno">Board {(page | 0) + 1} of {pages}</span>
+            <button className="btn small icon" aria-label="Next board" disabled={page >= 20} onClick={() => onPage(page + 1)}>›</button>
+            <button className="btn small" title="Add another board" onClick={() => onPage(Math.max(pages, page + 1))}>+</button>
+          </span>
+          <span className="zoomctl">
+            <button className="btn small icon" aria-label="Zoom out" onClick={() => setZoom((z) => Math.max(0.6, z * 0.85))}>−</button>
+            <button className="btn small" onClick={fit} title="Fit the board to the screen">Fit</button>
+            <button className="btn small icon" aria-label="Zoom in" onClick={() => setZoom((z) => Math.min(4, z * 1.15))}>+</button>
+            <span className="zoomval">{Math.round(zoom * 100)}%</span>
+          </span>
+          <label className="btn small filebtn" title="Insert an image onto the board"><span className="imglabel">Image</span><span aria-hidden="true" className="imgicon">▣</span>
+            <input type="file" accept="image/*" onChange={(e) => { pickImage(e.target.files && e.target.files[0]); e.target.value = ''; }} />
+          </label>
+          {isHost && <label className="allow" title={allow ? 'Everyone can draw (click to make it view-only)' : 'View only (click to let everyone draw)'}><input type="checkbox" checked={allow} onChange={(e) => onAllow(e.target.checked)} aria-label="Everyone can draw" /><span className="allowlabel">Everyone</span></label>}
+          {canMod && <button className="btn small danger" onClick={onClear}>Clear</button>}
+          <button className="btn small" onClick={exportPng}>PNG</button>
+        </div>
+        </div>
       </div>
       <div className="boardcanvaswrap" ref={wrap}>
         <div className="boardstage" ref={stage} style={{ transform: `translate(${pan.x}px, ${pan.y}px) scale(${zoom})` }}>
@@ -333,12 +391,6 @@ export default function Whiteboard({ strokes, canDraw, isHost, canMod, allow, on
               onKeyDown={(e) => { if (e.key === 'Escape') { setEditing(null); } if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); commitText(e.currentTarget.value); } }} />
           )}
           <div className="wbtags" aria-hidden="true">{Object.entries(tags).map(([id, g]) => <span key={id} className="wbtag" style={{ left: (g.x * 100) + '%', top: (g.y * 100) + '%' }}>{who(id)} {g.er ? 'erasing' : 'drawing'}</span>)}</div>
-        </div>
-        <div className="zoomctl">
-          <button className="btn small icon" aria-label="Zoom out" onClick={() => setZoom((z) => Math.max(0.6, z * 0.85))}>−</button>
-          <button className="btn small" onClick={fit} title="Fit the board to the screen">Fit</button>
-          <button className="btn small icon" aria-label="Zoom in" onClick={() => setZoom((z) => Math.min(4, z * 1.15))}>+</button>
-          <span className="zoomval">{Math.round(zoom * 100)}%</span>
         </div>
       </div>
       {canMod && Object.keys(log).length > 0 && <div className="wblog" aria-label="Whiteboard activity">{Object.entries(log).map(([id, e]) => <span key={id}><b>{who(id)}</b> {e.draw} drawn{e.erase ? ', ' + e.erase + ' erased' : ''}</span>)}</div>}
