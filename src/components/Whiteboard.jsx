@@ -323,13 +323,24 @@ export default function Whiteboard({ strokes, canDraw, isHost, canMod, allow, on
                 if (shapeOpen) { setShapeOpen(false); return; }
                 const r = e.currentTarget.getBoundingClientRect();
                 const vw = window.innerWidth, vh = window.innerHeight;
+                // The call dock is the one thing a popover must never cover: its top edge is the floor for the
+                // gallery on a wide screen.
+                const dock = document.querySelector('.dock');
+                const floor = dock ? dock.getBoundingClientRect().top : vh;
                 if (vw < 761) {
-                  setGalPos({ mode: 'phone', style: { left: 8, right: 8, bottom: 8, maxHeight: Math.min(vh * 0.62, 430) } });
+                  // Phone: a sheet anchored to the bottom, height capped, its own scroll, safe-area padding.
+                  // Sit above the call dock rather than over the hang-up button, and cap the height.
+                  const above = Math.max(8, vh - floor + 8);
+                  setGalPos({ mode: 'phone', style: { left: 8, right: 8, bottom: above, maxHeight: Math.min(vh * 0.55, 440) } });
+                } else if (vw < 1000) {
+                  // Tablet: centred across the viewport with a margin at both ends, scroll inside.
+                  const width = Math.min(420, vw - 32);
+                  setGalPos({ mode: 'tablet', style: { left: Math.round((vw - width) / 2), top: 12, width, maxHeight: vh - 24 } });
                 } else {
-                  const width = vw < 1000 ? Math.min(420, vw - 32) : Math.min(470, vw - 24);
-                  const left = vw < 1000 ? Math.round((vw - width) / 2) : Math.max(8, Math.min(r.left, vw - 8 - width));
-                  const top = Math.max(8, Math.min(r.bottom + 6, vh - 8 - Math.min(380, vh * 0.62)));
-                  setGalPos({ mode: vw < 1000 ? 'tablet' : 'desktop', style: { left, top, width, maxHeight: vh - top - 12 } });
+                  const width = Math.min(470, vw - 24);
+                  const left = Math.max(8, Math.min(r.left, vw - 8 - width));
+                  const top = Math.max(8, Math.min(r.bottom + 6, floor - 160));
+                  setGalPos({ mode: 'desktop', style: { left, top, width, maxHeight: Math.max(180, Math.min(floor - 12, vh - 12) - top) } });
                 }
                 setShapeOpen(true);
               }}>
