@@ -83,7 +83,7 @@ h1,h2,.brand span{font-family:var(--font-display);font-weight:400}
    solid tint looks the same and costs nothing. */
 .tile .label{position:absolute;left:10px;bottom:10px;background:rgba(14,19,18,.72);padding:4px 10px;border-radius:12px;font-size:13px;display:flex;gap:6px;align-items:center;max-width:90%;font-weight:500}
 .handflag{position:absolute;top:10px;right:10px;background:var(--tert);color:var(--on-tert);border-radius:50%;width:34px;height:34px;display:flex;align-items:center;justify-content:center;z-index:2;box-shadow:var(--e1)}
-.badge{font-style:normal;font-size:10px;line-height:14px;background:var(--primary-c);color:var(--on-primary-c);padding:1px 7px;border-radius:8px;text-transform:uppercase;letter-spacing:.5px;font-weight:500}
+.badge{font-style:normal;font-size:10px;line-height:14px;background:var(--primary);color:var(--on-primary);padding:1px 7px;border-radius:8px;text-transform:uppercase;letter-spacing:.5px;font-weight:700}
 .rail{display:flex;flex-direction:column;gap:6px;width:72px;flex:none;padding-top:2px}
 .railbtn{position:relative;background:transparent;color:var(--on-var);display:flex;flex-direction:column;align-items:center;gap:4px;padding:8px 4px;border-radius:16px;font-size:11px;line-height:16px;font-weight:500}
 .railbtn.active{background:var(--primary-c);color:var(--on-primary-c)}
@@ -238,6 +238,10 @@ h1,h2,.brand span{font-family:var(--font-display);font-weight:400}
 .themebtn{width:36px;height:36px;border-radius:50%;background:var(--sc-high);color:var(--on-surface);display:flex;align-items:center;justify-content:center}
 .themebtn.floating{position:fixed;top:12px;right:14px;z-index:40}
 .tile .label,.tile .label *{color:#fff}
+/* The role badges keep their own solid pair: white-on-white and cyan-on-cyan both happened when the label's
+   blanket white text colour reached them. These colours are the app's primary pair, which is built for
+   contrast in both themes. */
+.tile .label .badge,.tile .label .badge *{background:var(--primary);color:var(--on-primary)}
 .pinbtn,.handflag{color:#fff}
 :root[data-theme=light]{
  --surface:#f3faf9;--sc-low:#ecf4f3;--sc:#e5eeed;--sc-high:#dce6e5;--sc-highest:#d3dedd;
@@ -486,49 +490,41 @@ body{touch-action:manipulation}
 .waitbar{display:inline-flex;align-items:center;gap:8px;font-size:13px;color:var(--primary);background:rgba(15,138,133,.12);border:1px solid rgba(15,138,133,.35);padding:4px 10px;border-radius:999px}
 .waitbar .btn{padding:4px 10px;font-size:12px}
 
-/* Mic and camera pickers: a small chevron on the dock button, list opens above the dock. */
+/* Device pickers belong to the mic and camera buttons: a visible chevron on the button's top right
+   corner opens its list upward, right-aligned to the button and clamped inside the viewport. Nothing
+   floats over the video area any more. */
 .devwrap{position:relative;display:inline-flex}
-.devmore{position:absolute;right:-3px;bottom:-3px;width:18px;height:18px;padding:0;border-radius:50%;background:rgba(20,30,28,.95);border:1px solid var(--glass-border);color:inherit;font-size:9px;line-height:1;display:flex;align-items:center;justify-content:center;cursor:pointer}
-.devmore.on{border-color:var(--primary);color:var(--primary)}
-.devmenu{position:absolute;bottom:56px;left:50%;transform:translateX(-50%);min-width:190px;max-width:270px;background:rgba(18,26,25,.98);border:1px solid var(--glass-border);border-radius:12px;padding:6px;display:flex;flex-direction:column;gap:2px;z-index:60;box-shadow:0 12px 32px rgba(0,0,0,.45)}
+.devcaret{position:absolute;top:-4px;right:-5px;width:22px;height:22px;padding:0;border-radius:50%;display:flex;align-items:center;justify-content:center;background:var(--sc-highest);color:var(--on-surface);border:1.5px solid var(--glass-border);box-shadow:0 2px 8px rgba(0,0,0,.45);cursor:pointer;z-index:2}
+.devcaret:hover,.devcaret.on{border-color:var(--primary);color:var(--primary)}
+.devwrap.open .round{border-color:var(--primary)}
+.devpop{position:fixed;z-index:70;display:flex;flex-direction:column;gap:2px;padding:6px;border-radius:14px;background:var(--sc-highest);border:1px solid var(--glass-border);box-shadow:0 16px 40px rgba(0,0,0,.45);max-height:min(46vh,320px);overflow-y:auto}
+.devhead{font-size:11px;letter-spacing:.05em;text-transform:uppercase;opacity:.65;padding:6px 10px 2px}
 .devitem{text-align:left;background:none;border:0;color:inherit;padding:9px 10px;border-radius:8px;font:inherit;font-size:13px;cursor:pointer;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .devitem:hover{background:rgba(255,255,255,.08)}
 .devitem.on{color:var(--primary);font-weight:600}
-
-/* Chat: dropping a file, and the in-app camera. */
-.chat.dragging{outline:2px dashed var(--primary);outline-offset:-8px;border-radius:14px}
-.dropzone{position:absolute;inset:8px;display:flex;align-items:center;justify-content:center;border-radius:12px;background:rgba(20,30,28,.55);color:var(--on-surface);font-weight:600;pointer-events:none;z-index:5}
-:root[data-theme=light] .dropzone{background:rgba(255,255,255,.82)}
-.shotcard{max-width:min(92vw,520px)}
-.shotview{width:100%;max-height:52vh;border-radius:12px;background:#000;object-fit:contain}
-
-/* Device pickers: a real control group at the top right of the video area, readable in both themes. */
-.devdock{position:absolute;top:10px;right:18px;z-index:8;display:flex;gap:8px;align-items:center}
-.devbtn{display:flex;align-items:center;gap:8px;height:40px;padding:0 14px;border-radius:20px;background:var(--sc-high);color:var(--on-surface);border:1px solid var(--glass-border);font:inherit;font-size:13.5px;font-weight:600;cursor:pointer;box-shadow:0 6px 18px rgba(0,0,0,.28);white-space:nowrap;max-width:230px}
-.devbtn:hover{border-color:var(--primary)}
-.devbtn.on{border-color:var(--primary);color:var(--primary)}
-.devbtn .devname{overflow:hidden;text-overflow:ellipsis;max-width:140px;font-weight:500;opacity:.85}
-.devbtn .caret{font-size:11px;opacity:.8}
-.devpanel{position:absolute;top:48px;right:0;min-width:240px;max-width:320px;background:var(--sc-highest);border:1px solid var(--glass-border);border-radius:14px;padding:6px;display:flex;flex-direction:column;gap:2px;z-index:9;box-shadow:0 16px 40px rgba(0,0,0,.4)}
-.devpanel .devitem{font-size:14px;padding:11px 12px}
-:root[data-theme=light] .devbtn{background:#fff;border-color:rgba(0,0,0,.16);color:#1a2422;box-shadow:0 6px 18px rgba(0,0,0,.12)}
-:root[data-theme=light] .devpanel{background:#fff;border-color:rgba(0,0,0,.16);box-shadow:0 16px 40px rgba(0,0,0,.16)}
+.devitem.fliprow{display:flex;align-items:center;gap:8px}
+.devempty{font-size:12.5px;opacity:.65;padding:10px 12px}
+:root[data-theme=light] .devcaret{background:#fff;border-color:rgba(0,0,0,.45);color:#16211f;box-shadow:0 2px 8px rgba(0,0,0,.18)}
+:root[data-theme=light] .devpop{background:#fff;border-color:rgba(0,0,0,.16);box-shadow:0 16px 40px rgba(0,0,0,.18)}
+:root[data-theme=light] .devitem:hover{background:rgba(0,0,0,.06)}
 :root[data-theme=light] .devitem.on{color:var(--primary)}
-@media (max-width:760px){.devdock{display:none}}
 .gridhost{position:relative;flex:1;min-width:0;min-height:0;display:flex}
 .gridhost>.gridwrap{flex:1;min-width:0;min-height:0}
 
 /* A reaction shows on the tile of the person who sent it. */
 .tilefloat{position:absolute;right:14px;bottom:18px;font-size:clamp(24px,4vw,40px);pointer-events:none;animation:tilefloatup 2.9s ease-out forwards;z-index:4;filter:drop-shadow(0 2px 6px rgba(0,0,0,.45))}
 @keyframes tilefloatup{0%{opacity:0;transform:translateY(10px) scale(.7)}12%{opacity:1;transform:translateY(0) scale(1.1)}70%{opacity:1;transform:translateY(-26px) scale(1)}100%{opacity:0;transform:translateY(-46px) scale(.9)}}
-/* Lobby microphone meter: check your mic before you join. */
-.micmeter{position:absolute;left:14px;right:14px;bottom:74px;display:flex;flex-direction:column;gap:6px;align-items:center}
-.micbar{width:min(320px,72%);height:8px;border-radius:6px;background:rgba(255,255,255,.16);overflow:hidden}
+/* Lobby microphone meter: check your mic before you join. It carries its own solid plate so the bar and
+   the caption stay fully readable over any video behind them - a bright frame, a dark frame, or a frame
+   with a background effect on it. Nothing here is translucent, blurred or faded. */
+.micmeter{position:absolute;left:50%;transform:translateX(-50%);bottom:74px;display:flex;flex-direction:column;gap:8px;align-items:center;padding:10px 16px 12px;border-radius:16px;background:rgba(8,12,12,.74);border:1px solid rgba(255,255,255,.16);box-shadow:0 6px 18px rgba(0,0,0,.35);z-index:3;opacity:1;filter:none;backdrop-filter:none;-webkit-backdrop-filter:none}
+.micbar{width:min(300px,64vw);height:9px;border-radius:6px;background:rgba(255,255,255,.22);overflow:hidden}
 .micbar i{display:block;height:100%;border-radius:6px;background:var(--primary);transition:width .1s linear}
-.micmeter.off .micbar i{background:#ffb4ab}
-.miclabel{font-size:12px;color:rgba(255,255,255,.85);text-shadow:0 1px 3px rgba(0,0,0,.6)}
-:root[data-theme=light] .micbar{background:rgba(0,0,0,.14)}
-:root[data-theme=light] .miclabel{color:#243030;text-shadow:0 1px 2px rgba(255,255,255,.7)}
+.micmeter.off .micbar i{background:#ff8a80}
+.miclabel{font-size:12.5px;font-weight:600;color:#fff;text-shadow:0 1px 2px rgba(0,0,0,.8);opacity:1}
+:root[data-theme=light] .micmeter{background:rgba(255,255,255,.92);border-color:rgba(0,0,0,.14);box-shadow:0 6px 18px rgba(0,0,0,.16)}
+:root[data-theme=light] .micbar{background:rgba(0,0,0,.16)}
+:root[data-theme=light] .miclabel{color:#16211f;text-shadow:none}
 
 /* Phone: the chat's file warning is part of the composer, not a line floating between messages and input. */
 .chat .chatnote{margin:0;padding:6px 12px;font-size:11.5px;line-height:1.3;border-top:1px solid var(--glass-border);background:var(--sc-high)}

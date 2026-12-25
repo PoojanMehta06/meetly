@@ -11,5 +11,5 @@ export const loadPrefs = () => {
   let p = {}; try { p = JSON.parse(localStorage.getItem(KEY) || '{}') || {}; } catch {}
   return { joinMic: p.joinMic !== false, joinCam: p.joinCam !== false, autoPip: p.autoPip !== false, host: cleanHs(p.host || DEFAULT_HS) };
 };
-export const savePrefs = (patch) => { const n = { ...loadPrefs(), ...patch }; try { localStorage.setItem(KEY, JSON.stringify(n)); } catch {} return n; };
+export const savePrefs = (patch) => { const n = { ...loadPrefs(), ...patch }; try { localStorage.setItem(KEY, JSON.stringify(n)); } catch {} try { window.dispatchEvent(new CustomEvent('meetly-prefs', { detail: n })); } catch {} return n; };
 export const modeOf = (hs) => (hs.lock ? 'locked' : hs.wait ? 'wait' : 'open');
