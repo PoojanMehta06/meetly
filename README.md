@@ -153,7 +153,8 @@ MIT, see [LICENSE](LICENSE).
 - Attendance: the host can download a CSV (name, joined, left, minutes) from the People panel. Built in the host's browser from live events; nothing is stored on a server.
 - Whiteboard (Board button): shared canvas with freehand pen, eraser, shapes, text, images, several boards, pan and zoom, and a laser pointer.
   - Smooth strokes: pen lines are curves through the midpoints of the sampled points, not straight segments.
-  - Shapes: one Shapes button holds rectangle, circle, line and arrow; the button shows the shape you have chosen, and the list closes on a pick or a press anywhere else. They are drag-sized objects, not freehand, and undo/redo treats each one as a single thing.
+  - Shapes: one Shapes button opens a gallery of 41 shapes, grouped as Lines, Rectangles, Basic shapes, Arrows, Flowchart and Stars & banners, each tile drawing its own outline. The button shows the shape you have chosen; the gallery closes on a pick, a press anywhere else, or Esc, and every shape is a real drag-sized object rather than a fallback. Undo/redo treats each one as a single thing.
+    - Desktop: the gallery opens under the button, seven tiles a row, and never leaves the panel. Tablet: centred over the board, six a row. Phone: a full-width sheet, four a row, with its own scroll and safe-area padding at the bottom.
   - Text: click with the Text tool, type, click away to commit; the text stays on the board as an object.
   - Colour: the six swatches plus one custom colour, applied to pen, shapes and text.
   - Pages: Board 1 of N, with back, forward and add. Each board keeps its own items, and the page you are on is shared with everyone.
