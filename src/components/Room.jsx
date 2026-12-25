@@ -8,7 +8,7 @@ import Polls from './Polls.jsx';
 import Rooms from './Rooms.jsx';
 import { BACKGROUNDS } from '../effects.js';
 import Whiteboard from './Whiteboard.jsx';
-import Dock, { Rail } from './Controls.jsx';
+import Dock, { Rail, DevicePickers } from './Controls.jsx';
 import Brand from './Brand.jsx';
 import Select from './Select.jsx';
 import SettingsButton from './SettingsButton.jsx';
@@ -16,7 +16,7 @@ import { loadPrefs } from '../settings.js';
 import { startPipCompositor, watchSpeaking } from '../pipCanvas.js';
 import { inviteLink } from '../utils.js';
 import { isApp, noShareReason } from '../native.js';
-import { ChatIcon, PeopleIcon, HandIcon, PollIcon, MicIcon, FlipIcon } from './Icons.jsx';
+import { ChatIcon, PeopleIcon, HandIcon, PollIcon, MicIcon, MicOffIcon, VideoIcon, VideoOffIcon, EndIcon, FlipIcon } from './Icons.jsx';
 
 const PHONE = typeof window !== 'undefined' && window.matchMedia('(pointer: coarse)').matches && Math.min(window.screen.width, window.screen.height) < 820;
 const TITLES = { chat: 'Chat', people: 'People', polls: 'Polls', rooms: 'Breakout rooms', board: 'Whiteboard' };
@@ -79,7 +79,7 @@ export default function Room({ name, code, isHost: isHostProp, claim, stream, on
         // Inline the PiP's own rules first so the window is styled even if the copied
         // stylesheet is slow or blocked; the full sheet follows for fonts and extras.
         const st = w.document.createElement('style');
-        st.textContent = 'body.pipbody{margin:0;background:#0e1514;font-family:Manrope,system-ui,sans-serif}.pipgrid{display:flex;flex-wrap:wrap;gap:6px;padding:6px;min-height:100vh;box-sizing:border-box;align-content:center;justify-content:center}.piptile{position:relative;flex:1 1 42%;min-width:110px;max-height:46vh;aspect-ratio:4/3;border-radius:10px;overflow:hidden;background:#000}.piptile video{width:100%;height:100%;object-fit:contain;background:#05080a;display:block}.piptile.spk{box-shadow:inset 0 0 0 3px #6fd3cc}.pipavatar{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:34px;color:#e8e4da;background:#1d2a28}.piplabel{position:absolute;left:6px;bottom:4px;font-size:11px;color:#fff;text-shadow:0 1px 2px #000;max-width:90%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}';
+        st.textContent = 'body.pipbody{margin:0;background:#0e1514;font-family:Manrope,system-ui,sans-serif}.piproot{display:flex;flex-direction:column;height:100vh}.pipgrid{display:flex;flex-wrap:wrap;gap:6px;padding:6px;flex:1;min-height:0;box-sizing:border-box;align-content:center;justify-content:center}.pipctrls{display:flex;gap:6px;justify-content:center;align-items:center;padding:6px 6px 8px}.pipbtn{width:34px;height:34px;border-radius:50%;border:1px solid rgba(255,255,255,.18);background:rgba(255,255,255,.1);color:#e8e4da;display:flex;align-items:center;justify-content:center;cursor:pointer}.pipbtn.off{background:#b3261e;border-color:#b3261e;color:#fff}.pipbtn.end{background:#b3261e;border-color:#b3261e;color:#fff;width:42px;border-radius:17px}.piptile{position:relative;flex:1 1 42%;min-width:110px;max-height:46vh;aspect-ratio:4/3;border-radius:10px;overflow:hidden;background:#000}.piptile video{width:100%;height:100%;object-fit:contain;background:#05080a;display:block}.piptile.spk{box-shadow:inset 0 0 0 3px #6fd3cc}.pipavatar{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:34px;color:#e8e4da;background:#1d2a28}.piplabel{position:absolute;left:6px;bottom:4px;font-size:11px;color:#fff;text-shadow:0 1px 2px #000;max-width:90%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}';
         w.document.head.appendChild(st);
         [...document.styleSheets].forEach((s) => {
           try {
@@ -105,7 +105,9 @@ export default function Room({ name, code, isHost: isHostProp, claim, stream, on
 
   // Keep the call usable in the background: lock-screen / notification controls and auto Picture-in-Picture where the browser has them.
   const ctl = useRef({});
-  useEffect(() => { if (m.shareDenied) pop('The host declined your screen share.', 'ask'); }, [m.shareDenied]); ctl.current = { mic: m.toggleMic, cam: m.toggleCam, leave: () => setConfirmEnd(true), pip: openPip };
+  useEffect(() => { if (m.shareDenied) pop('The host declined your screen share.', 'ask'); }, [m.shareDenied]);
+  // A microphone or camera that would not switch says why, instead of leaving the button unchanged.
+  useEffect(() => { if (m.devErr) pop(m.devErr, 'ask'); }, [m.devErr]); ctl.current = { mic: m.toggleMic, cam: m.toggleCam, leave: () => setConfirmEnd(true), pip: openPip };
   useEffect(() => {
     const ms = navigator.mediaSession; if (!ms) return undefined;
     const set = (a, f) => { try { ms.setActionHandler(a, f); } catch {} };
@@ -116,9 +118,35 @@ export default function Room({ name, code, isHost: isHostProp, claim, stream, on
     set('enterpictureinpicture', () => ctl.current.pip());
     return () => { ['togglemicrophone', 'togglecamera', 'hangup', 'enterpictureinpicture'].forEach((x) => set(x, null)); try { ms.metadata = null; ms.playbackState = 'none'; } catch {} };
   }, [code]);
+  // Keep the screen awake during a call where the browser allows it: Chrome on Android, Chrome and Edge on
+  // desktop. iOS Safari has no Screen Wake Lock API, so there the screen can still sleep - nothing pretends
+  // otherwise. The browser drops the lock whenever the page goes to the background, so it is re-requested on
+  // the way back.
+  useEffect(() => {
+    let lock = null; let dead = false;
+    const want = async () => {
+      if (dead || !navigator.wakeLock || document.visibilityState !== 'visible') return;
+      try {
+        lock = await navigator.wakeLock.request('screen');
+        if (lock && lock.addEventListener) lock.addEventListener('release', () => { lock = null; });
+      } catch { /* refused: the screen sleeps as usual, the call itself is unaffected */ }
+    };
+    want();
+    const onVis = () => { if (document.visibilityState === 'visible' && !lock) want(); };
+    document.addEventListener('visibilitychange', onVis);
+    return () => { dead = true; document.removeEventListener('visibilitychange', onVis); try { lock && lock.release(); } catch {} };
+  }, []);
+  // Browsers can refuse to start remote audio before the first tap on the page. One gesture anywhere plays
+  // every remote track that was held back, so audio never depends on which button someone happened to press.
+  useEffect(() => {
+    const kick = () => { document.querySelectorAll('audio[data-meetly-audio]').forEach((a) => { if (a.paused) a.play().catch(() => {}); }); };
+    document.addEventListener('pointerdown', kick);
+    document.addEventListener('keydown', kick);
+    return () => { document.removeEventListener('pointerdown', kick); document.removeEventListener('keydown', kick); };
+  }, []);
   // Leaving the tab: try to float the call. Browsers usually only allow this from the media-session action, so a failure here is silent and the call just keeps running.
   useEffect(() => {
-    const vis = () => { if (document.visibilityState === 'hidden') ctl.current.pip(); };
+    const vis = () => { if (document.visibilityState === 'hidden' && loadPrefs().autoPip) ctl.current.pip(); };
     document.addEventListener('visibilitychange', vis);
     return () => document.removeEventListener('visibilitychange', vis);
   }, []);
@@ -133,8 +161,13 @@ export default function Room({ name, code, isHost: isHostProp, claim, stream, on
   const leaveHost = () => { if (m.leaveAsHost()) setTimeout(onExit, 600); else end(); };
   // The whiteboard needs room: docked from 1000px up, a centred sheet on narrower tablets and foldables.
   const docked = dock && (panel !== 'board' || dockWide);
-  const people = 1 + Object.keys(m.remotes).length;
-  const openPolls = m.polls.filter((p) => p.open && p.votes[m.myId || 'me'] === undefined).length;
+  // One source of truth for who is actually here: a tile that is only holding a place for a reconnecting
+  // person is not counted as present, and is shown as such.
+  const remotesArr = Object.values(m.remotes);
+  const reconnectingN = remotesArr.filter((r) => r.reconnecting).length;
+  const people = 1 + remotesArr.filter((r) => !r.reconnecting).length;
+  const othersHere = people > 1;
+  const openPolls = m.polls.filter((p) => p.open && p.votes[m.myId || 'self'] === undefined).length;
   const handsCount = Object.keys(m.hands).length;
 
   // ---- in-app pops (snackbars) and unread badges ----
@@ -203,16 +236,21 @@ export default function Room({ name, code, isHost: isHostProp, claim, stream, on
     <div className="room fade-in">
       <div className="roomtop"><Brand />
         <button className="codepill" onClick={copy} title="Copy invite link">{copied ? 'Link copied!' : code}</button>
-        <span className="role">{isHost ? 'Host' : 'Member'} - {people} here</span>
+        <span className="role">{isHost ? 'Host' : 'Member'} - {people} here{reconnectingN ? `, ${reconnectingN} reconnecting` : ''}</span>
         {m.myRoom > 0 && <span className="role">Breakout room {m.myRoom}</span>}
         {m.sharing && <span className="presenting-banner">You are presenting <button className="btn small danger" onClick={m.stopShare}>Stop</button></span>}
         {m.status === 'connecting' && <span className="muted">Connecting...</span>}{!isHost && m.link === 'connecting' && m.status === 'live' && !m.remotes[m.hostId] && <span className="muted">Reaching the host...</span>}
-        {!isHost && m.link === 'waiting' && <span className="waitbar" role="status" aria-live="polite">Waiting for the host... <button className="btn small" onClick={m.retryLink}>Retry now</button><button className="btn small" onClick={onExit}>Back to home</button></span>}{m.cam && m.canFlip && <button className="btn small flipsel" onClick={m.flipCam} title="Switch camera" aria-label="Switch camera"><FlipIcon size={16} /> Switch</button>}{!PHONE && m.cam && <Select className="fxsel" label="Background effect" value={m.effect} onChange={m.chooseEffect} options={[{ value: 'none', label: 'Background: none' }, ...Object.entries(BACKGROUNDS).map(([k, v]) => ({ value: k, label: v }))]} />}
-        {m.effErr && <span className="muted">{m.effErr}</span>}{m.effect !== 'none' && !m.effErr && m.effFps > 0 && <span className="muted">{m.effFps} fps</span>}
+        {!isHost && m.link === 'waiting' && <span className="waitbar" role="status" aria-live="polite">Waiting for the host... <button className="btn small" onClick={m.retryLink}>Retry now</button></span>}
+        {!isHost && m.link === 'reconnecting' && <span className="waitbar" role="status" aria-live="polite">The host&apos;s connection dropped. Reconnecting - your call with everyone else keeps running. <button className="btn small" onClick={m.retryLink}>Retry now</button></span>}
+        {isHost && m.roomNotice && <span className="waitbar" role="status" aria-live="polite">{m.roomNotice}</span>}{!PHONE && m.cam && <Select className="fxsel" label="Background effect" value={m.effect} onChange={m.chooseEffect} options={[{ value: 'none', label: 'Background: none' }, ...Object.entries(BACKGROUNDS).map(([k, v]) => ({ value: k, label: v }))]} />}
+        {m.effErr && <span className="muted">{m.effErr}</span>}
         <span style={{ marginLeft: 'auto' }}><SettingsButton live={{ isHost, hs: m.hs, setHs: m.setHs, }} /></span></div>
       <div className="stage">
         <Rail panel={open ? panel : ''} onPanel={choosePanel} pollBadge={openPolls} handsCount={handsCount} chatBadge={unread} roomsBadge={m.myRoom > 0 && !(open && panel === 'rooms') ? 1 : 0} />
-        <VideoGrid name={name} isHost={isHost} local={m.localView} mic={m.mic} cam={m.cam} sharing={m.sharing} hand={m.hand} remotes={m.remotes} hostId={m.hostId} hands={m.hands} canSee={m.canSee} netQ={m.netQ} mirror={m.facing !== 'environment'} onFlip={m.canFlip && m.cam ? m.flipCam : undefined} />
+        <div className="gridhost">
+          <VideoGrid name={name} isHost={isHost} local={m.localView} mic={m.mic} cam={m.cam} sharing={m.sharing} hand={m.hand} remotes={m.remotes} hostId={m.hostId} hands={m.hands} canSee={m.canSee} netQ={m.netQ} floats={m.floats} mirror={m.facing !== 'environment'} onFlip={m.canFlip && m.cam ? m.flipCam : undefined} />
+          <DevicePickers micList={m.devs.mics} camList={m.devs.cams} micId={m.picked.audio} camId={m.picked.video} onPick={m.pickDevice} canFlip={m.canFlip && m.cam} onFlip={m.flipCam} />
+        </div>
         {open && (
           <div className={docked ? 'dockwrap' : 'sheetwrap' + (closing ? ' out' : '')} onMouseDown={(e) => { if (!docked && e.target === e.currentTarget) closePanel(); }}>
           <aside className={docked ? 'side docked' + (closing ? ' out' : '') + (panel === 'board' ? ' bigdock' : '') : 'side sheet' + (panel === 'board' ? ' wide' : '')} role="dialog" aria-modal={docked ? undefined : 'true'} aria-label={TITLES[panel]}>
@@ -227,19 +265,29 @@ export default function Room({ name, code, isHost: isHostProp, claim, stream, on
           </div>
         )}
       </div>
-      <div className="floaters">{m.floats.map((f) => <span key={f.id} className="floater" style={{ left: f.x + '%' }}>{f.e}<small>{f.who}</small></span>)}</div>
       <div className="snacks" aria-live="polite">
         {toasts.map((t) => <div key={t.id} className="snack slide-up"><span className="snackic">{{ chat: <ChatIcon size={18} />, join: <PeopleIcon size={18} />, leave: <PeopleIcon size={18} />, hand: <HandIcon size={18} />, poll: <PollIcon size={18} />, ask: <MicIcon size={18} /> }[t.icon]}</span><span>{t.text}</span></div>)}
       </div>
       {pipWin && createPortal(
-        <div className="pipgrid">
-          <PipTile stream={m.localView} name="You" mic={m.mic} cam={m.cam} mirror speaking={pipSpk.has('me')} />
-          {Object.entries(m.remotes).map(([id, r]) => <PipTile key={id} stream={r.stream} name={r.name || (id === m.hostId ? 'Host' : 'Guest')} mic={r.mic !== false} cam={r.cam !== false} speaking={pipSpk.has(id)} />)}
+        <div className="piproot">
+          <div className="pipgrid">
+            <PipTile stream={m.localView} name="You" mic={m.mic} cam={m.cam} mirror speaking={pipSpk.has('me')} />
+            {Object.entries(m.remotes).map(([id, r]) => <PipTile key={id} stream={r.stream} name={r.name || (id === m.hostId ? 'Host' : 'Guest')} mic={r.mic !== false} cam={r.cam !== false} speaking={pipSpk.has(id)} />)}
+          </div>
+          <div className="pipctrls">
+            <button className={'pipbtn' + (m.mic ? '' : ' off')} onClick={m.toggleMic} title={m.mic ? 'Mute' : 'Unmute'} aria-label={m.mic ? 'Mute microphone' : 'Unmute microphone'}>{m.mic ? <MicIcon size={16} /> : <MicOffIcon size={16} />}</button>
+            <button className={'pipbtn' + (m.cam ? '' : ' off')} onClick={m.toggleCam} title={m.cam ? 'Turn off camera' : 'Turn on camera'} aria-label={m.cam ? 'Turn off camera' : 'Turn on camera'}>{m.cam ? <VideoIcon size={16} /> : <VideoOffIcon size={16} />}</button>
+            <button className="pipbtn end" onClick={() => (isHost ? leaveHost() : onExit())} title={isHost ? 'Leave meeting' : 'Leave'} aria-label={isHost ? 'Leave meeting' : 'Leave'}><EndIcon size={16} /></button>
+          </div>
         </div>,
         pipWin.document.body
       )}
       <Dock onReact={m.react} canShare={canShare} onNoShare={() => pop(noShareReason(), 'ask')} mic={m.mic} cam={m.cam} isHost={isHost} sharing={m.sharing} onShare={async () => { const r = await m.requestShare(); if (typeof r === 'string') pop(r, 'ask'); }} 
         hand={m.hand} onHand={m.toggleHand} onMic={m.toggleMic} onCam={m.toggleCam}
+        canPip={typeof document !== 'undefined' && !!(document.pictureInPictureEnabled || (window.documentPictureInPicture && window.documentPictureInPicture.requestWindow))}
+        onPip={openPip}
+        canFlip={m.canFlip && m.cam}
+        onFlip={m.flipCam}
         micList={m.isTouch ? null : m.devs.mics} camList={m.isTouch ? null : m.devs.cams} micId={m.picked.audio} camId={m.picked.video} onPickDevice={m.pickDevice}
         onEnd={() => (isHost ? setConfirmEnd(true) : onExit())} />
       {Object.entries(m.shareReqs).map(([id, n]) => (
@@ -265,9 +313,9 @@ export default function Room({ name, code, isHost: isHostProp, claim, stream, on
       {confirmEnd && (
         <div className="overlay fade-in"><div className="card slide-up">
           <h2>Leave or end?</h2>
-          <p className="muted">You are the host. {m.nextHostName ? `If you leave, ${m.nextHostName} becomes host and the meeting keeps going. You can take host back by reopening this link in this browser.` : 'Nobody else is here, so leaving ends the meeting.'}</p>
+          <p className="muted">You are the host. {othersHere ? (m.nextHostName ? `If you leave, ${m.nextHostName} becomes host and the meeting keeps going. You can take host back by reopening this link in this browser.` : 'Someone else is still in the meeting. If you leave, the meeting stays open for them.') : 'Nobody else is here, so leaving ends the meeting.'}</p>
           <div className="stack">
-            {m.nextHostName && <button className="btn primary" onClick={leaveHost}>Leave meeting</button>}
+            {othersHere && <button className="btn primary" onClick={leaveHost}>Leave meeting</button>}
             <button className="btn danger" onClick={end}>End meeting for all</button>
             <button className="btn ghost" onClick={() => setConfirmEnd(false)}>Cancel</button></div>
         </div></div>

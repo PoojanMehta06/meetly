@@ -58,15 +58,60 @@ and the app keeps PeerJS's built-in servers: no relay of ours, nothing broken.
 - `src/components/` Home, Lobby, Room, VideoGrid, VideoTile, Chat, People, Polls, Controls, Brand, Icons
 - `src/styles.css` all styling
 
+## Room lifecycle: a host that disappears does not end the meeting
+
+- A host that switches apps on a phone, drops its signalling socket or is suspended by the browser keeps the meeting. The room's identity (the meeting code) is never given up: the host retries its own code id with a backoff that settles at 12 seconds and never shows "already in use" for what is almost always its own stale registration. Before this, five retries over about 22 seconds ended the meeting on the host's own screen and left everyone else waiting for a host that was never coming back.
+- Everyone else stays in the call: the host keeps its place in the list marked **Reconnecting** for up to five minutes, the strip at the top says the host's connection dropped and that the call with everyone else keeps running, and each participant's tiles, chat, polls and whiteboard stay exactly as they were. The strip appears after about a minute without a beat from the host, not instantly: a backgrounded phone is throttled to roughly one heartbeat a minute, so a shorter window would cry wolf every time the host switched apps for a moment.
+- A host that reloads, or whose tab the browser discarded, takes its own code id back instead of downgrading to a member: it tries the id first, and if nobody answers the code id at all it takes the room's identity back rather than waiting for a host that is itself. When it is back, guests reconnect to the same room and code, not a new one.
+- Nothing but the host choosing **End meeting for all** (or the host locking the room, the meeting being full, or the host removing you) ends a call. A network or signalling error is a reconnect state, not a dead end: the signalling connection is rebuilt with a backoff and the people already connected keep talking to each other meanwhile.
+- A worker-timer heartbeat keeps a steady beat while the page is in the background, where browsers throttle page timers to about once a minute, so a phone-hosted room is not treated as abandoned. This works with the existing auto Picture-in-Picture and the canvas keepalive, not instead of them.
+- Also fixed in this pass: a microphone or camera that will not switch now says why instead of leaving the button unchanged; a poll vote is never stored under a key that reads as "me" on someone else's screen; a link that had been pushed onto the relay goes back to normal candidates once it recovers; and turning the mic back on no longer leaves a second, dead audio track in the local stream.
+
+## Call fixes from testing on real devices
+
+- **Your microphone now works with the camera off.** Audio had its own `<audio>` element, because a person whose camera is off sends a placeholder video track that produces no frames, and a `<video>` element that never receives a frame never starts playing - so their voice was silent for everyone until a camera was switched on. Remote audio is now played by a dedicated audio element that is not tied to video at all, and one tap anywhere in the page starts any track the browser held back.
+- **Microphone and camera pickers** are a control group at the top right of the video area, not a small chevron under the call buttons at the bottom. They are larger, show the device name, and are readable on a light background (white pill with a dark label); the list opens under the button. They still only appear on pointer-first machines, and only when there is more than one device to choose between.
+- **Chat attachments.** The camera button in the chat now opens the camera itself (an in-app preview with Send photo) instead of the file picker, so taking a photo attaches it on any device; the attach control still opens the picker. A file attached while nobody else is in the meeting now appears in your own chat with a plain note that it was not shared, instead of appearing to do nothing. Files can also be dropped onto the chat or pasted into it.
+- **Miniplayer controls.** The Document Picture-in-Picture window now carries the three controls that matter there - microphone, camera and leave - with their state visible (red when muted or off). Leave in the miniplayer hands the host role on if someone else is there, and otherwise ends the meeting, the same as the in-call Leave.
+- **Video label.** The name label over each tile no longer uses a backdrop blur. It sat directly on top of a live 1080p frame, so the browser re-blurred a video layer every frame on every tile; phones already had it off. The solid tint looks the same and costs nothing.
+
+## Reactions, the lobby mic check and the screen lock
+
+- **Reactions land on the tile of the person who sent them.** The emoji tray in the dock sends a reaction to everyone, and it now rises from the sender's own tile instead of floating somewhere over the video area, so a full call shows who reacted, not just that someone did.
+- **Microphone level in the lobby.** A meter under the camera preview shows your microphone working before you join, with "Say something to test your microphone" when it is quiet and "Microphone is off" when the mic is muted, so you find out here rather than from other people in the call.
+- **The screen stays awake during a call** where the browser allows it: Chrome on Android, and Chrome or Edge on desktop, through the Screen Wake Lock API. The browser releases the lock whenever the page goes to the background, so it is requested again on the way back, and it is released when you leave the call. iOS Safari has no such API, so there the screen can still sleep; nothing in the app pretends otherwise. The Android app's own foreground service keeps the call alive separately, with its own CPU wake lock.
+
+## Camera switch on phones and tablets
+
+- The front/rear camera switch is now a button in the call dock on every touch device, and in the device panel at the top right of the video area on tablets and laptops. Before, it was guessed from the camera's reported capabilities and hidden on phones and tablets that reported only one camera entry, which is why it was missing on his phone and tablet.
+- Switching re-acquires the camera with the other facing mode and swaps it into every call, so nobody drops and the microphone is untouched. If the device really cannot switch, the app says so instead of leaving the tap unanswered.
+
+## Audit round: what changed
+
+- Reload or restore mid-call can no longer leave a blank page. The resume path bounds every camera and microphone request to 8 seconds, and if nothing comes back it shows "Your call is still open" with Rejoin and Go home instead of an empty screen.
+- A peer whose media never arrives is an avatar with a "Connecting" badge, not a black rectangle with a name.
+- The miniplayer has a real button in the dock, and the automatic attempt honours the "Pop the call out when I switch tabs" setting, described honestly as best effort because that is what it is.
+- The service worker is registered, so the installable app and the cached shell are real rather than claimed.
+- Background effects keep the camera's resolution (up to 1280 wide) instead of dropping the call to 640x360, and no longer silence your own preview.
+- Two people sharing at once no longer draw on top of each other: the first sharer takes the big cell and everyone else, sharers included, goes in the strip.
+- Two tabs in the same browser no longer delete each other: the ghost window is longer than the heartbeat interval.
+- Chat and files say plainly when nobody received them, and a late joiner gets the recent conversation instead of an empty panel.
+- A shared screen carries its own sound, so presenting a video is no longer silent.
+- Someone joining while breakout rooms are running is put in the smallest room instead of an empty grid.
+- Host handover goes to a co-host first, then to whoever has been in the room longest.
+- The whiteboard draws only the new points of each batch instead of redrawing every stroke, and the eraser really erases (it removes pixels instead of painting the background colour).
+- The pin button no longer appears on your own tile when you are alone, and the fps counter is gone from the room header.
+- Phone: one or two people fill the screen instead of a small tile with empty bands; an open panel stops above the bottom rail so People, Chat, Polls, Rooms and Board stay tappable; the reaction tray sits above the rail; and the chat's file warning belongs to the composer instead of floating between the messages and the input.
+
 ## Known limits
 - Full mesh: every person connects to every other person. Comfortable for about 4 to 6 people, gets laggy toward 12.
 - Peers find each other through the free public PeerJS cloud server, and PeerJS's own default ICE list (Google STUN plus the shared public `turn.peerjs.com` relay) is used as it comes. There is no TURN server of our own, so a strict network can still fail to connect; a Metered or Cloudflare TURN key in one place would make those networks work.
-- Host controls are enforced in the app only. There is no server, so a modified client could ignore them. Host handover and reclaim are app-level too: reclaim uses a token in the creator's browser localStorage, so it works from the same browser and device only. If the host closes the tab without choosing Leave, the meeting ends for everyone.
+- Host controls are enforced in the app only. There is no server, so a modified client could ignore them. Host handover and reclaim are app-level too: reclaim uses a token in the creator's browser localStorage, so it works from the same browser and device only. A host that closes the tab, switches apps or loses its connection does **not** end the meeting: the room stays open, everyone keeps their tiles, chat, polls and whiteboard, the host keeps its place marked Reconnecting, and the host rejoins the same room and code when it comes back. Only the host choosing End meeting for all closes the room.
 - Video quality is limited by the mesh: each person uploads their video to every other person, so quality drops as the call grows. A server (SFU such as LiveKit) fixes this for big calls.
 - Peers find each other through the free public PeerJS cloud server.
 - Files are capped at 10 MB.
 - Tested with automated headless Chrome tabs and mobile emulation. Real phones and other networks have limited testing.
-- Roadmap: breakout rooms, a larger SFU based version with TURN, and meeting summaries.
+- Roadmap: a larger SFU-based version with our own TURN, and meeting summaries. Breakout rooms, polls, the whiteboard and the waiting room are already in.
 
 ## License
 MIT, see [LICENSE](LICENSE).
@@ -105,7 +150,7 @@ MIT, see [LICENSE](LICENSE).
 - Scheduling: a Schedule button on the home page builds an invite link and a calendar file (.ics) in your browser, plus an Add to Google Calendar link. Nothing is stored.
 - Attendance: the host can download a CSV (name, joined, left, minutes) from the People panel. Built in the host's browser from live events; nothing is stored on a server.
 - Whiteboard (Board button): shared canvas, 6 colours, pen sizes, eraser, export PNG. The host can allow everyone to draw or keep it view-only, and host or co-hosts can clear. Strokes live only in the call (peer to peer); nothing is stored.
-- Background blur and replacement (desktop only, top-bar menu): MediaPipe selfie segmentation runs on your device. The model and runtime are hosted on this site (public/mp), so no frame leaves your computer. It is switched off on phones to protect battery and smoothness. Turning the camera off resets it.
+- Background blur and replacement (desktop only, top-bar menu): MediaPipe selfie segmentation runs on your device. The model and runtime are hosted on this site (public/mp), so no frame leaves your computer. The output keeps the camera's own resolution up to 1280 wide while the segmentation runs on a smaller copy, which is what keeps the frame rate usable, and your own preview keeps its audio so the speaker ring and mic meter still work. It is switched off on phones to protect battery and smoothness. Turning the camera off resets it.
 
 ## Ship 9
 - Mini call window (PiP): switching tabs during a call opens a small floating window with live video of the person speaking and mic, camera and leave controls. A Dock PiP button in the bar opens it manually for when the browser blocks the automatic switch. Browsers without document PiP keep working as before.
@@ -131,7 +176,8 @@ The gear in the header opens Settings (it replaces the old theme toggle; the lig
 ## Mini call window (Picture-in-Picture)
 There is no PiP button. The mini window opens by itself when you leave the tab or app, and closing it never ends the call (audio keeps running; a silent keep-alive holds the page awake).
 - Desktop Chrome/Edge: live Document PiP with every tile (fitted, speaker ring, "You"). The window carries its own inline styles plus the app stylesheet, so it always opens styled.
-- Android Chrome: all tiles are drawn on one canvas and floated as video PiP. Chrome only allows auto-enter under its own rules (it must offer the media-session "enter picture-in-picture" action, which Meetly registers). If Chrome declines, the call simply continues in the background.
+- A real miniplayer button sits in the call dock: it pops the call into a small always-on-top window with microphone, camera and leave inside it. That is the reliable way in, because browsers only open that window from a real click.
+- Android Chrome: all tiles are drawn on one canvas and floated as video PiP. Chrome only allows auto-enter under its own rules (it must offer the media-session "enter picture-in-picture" action, which Meetly registers). If Chrome declines, the call simply continues in the background. Auto-entry is best effort, not a promise: on desktop Chrome the automatic attempt from a background switch is usually refused because a click is required, which is why the button exists and why Settings calls it best effort.
 - iOS suspends a backgrounded page. Fully custom PiP buttons and guaranteed auto-enter need the native app.
 
 ## Layout by screen size (automatic, no reload)

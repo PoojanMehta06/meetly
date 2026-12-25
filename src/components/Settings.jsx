@@ -30,6 +30,7 @@ export default function Settings({ onClose, live }) {
             {!inCall && <Row label="Display name" sub="Shown to everyone in calls"><input className="setinp" value={name} maxLength={40} placeholder="Your name" onChange={(e) => { setName(e.target.value); localStorage.setItem('meetly-name', e.target.value.trim()); }} /></Row>}
             {!inCall && <Row label="Join with microphone on"><Tg on={prefs.joinMic} label="Join with microphone on" onChange={(v) => setPref({ joinMic: v })} /></Row>}
             {!inCall && <Row label="Join with camera on"><Tg on={prefs.joinCam} label="Join with camera on" onChange={(v) => setPref({ joinCam: v })} /></Row>}
+            <Row label="Pop the call out when I switch tabs" sub="Best effort: the browser only allows the small window when it decides to. The miniplayer button in the call always works."><Tg on={prefs.autoPip} label="Pop the call out when I switch tabs" onChange={(v) => setPref({ autoPip: v })} /></Row>
           </div>
         )}
         {tab === 'host' && showHost && (
