@@ -153,7 +153,7 @@ MIT, see [LICENSE](LICENSE).
 - Attendance: the host can download a CSV (name, joined, left, minutes) from the People panel. Built in the host's browser from live events; nothing is stored on a server.
 - Whiteboard (Board button): shared canvas with freehand pen, eraser, shapes, text, images, several boards, pan and zoom, and a laser pointer.
   - Smooth strokes: pen lines are curves through the midpoints of the sampled points, not straight segments.
-  - Shapes: rectangle, circle, line and arrow are drag-sized objects, not freehand, and undo/redo treats them as one thing.
+  - Shapes: one Shapes button holds rectangle, circle, line and arrow; the button shows the shape you have chosen, and the list closes on a pick or a press anywhere else. They are drag-sized objects, not freehand, and undo/redo treats each one as a single thing.
   - Text: click with the Text tool, type, click away to commit; the text stays on the board as an object.
   - Colour: the six swatches plus one custom colour, applied to pen, shapes and text.
   - Pages: Board 1 of N, with back, forward and add. Each board keeps its own items, and the page you are on is shared with everyone.
@@ -161,6 +161,7 @@ MIT, see [LICENSE](LICENSE).
   - Pan and zoom: wheel or pinch from 60% to 400%, a pan tool, and a Fit button back to fit-to-screen.
   - Laser pointer: a red glow that trails and fades, for pointing at something without marking the board.
   - The host can allow everyone to draw or keep the board view-only; host or co-hosts can clear it. Everything lives only in the call (peer to peer); nothing is stored.
+  - The board is cream ruled paper with a soft margin rule on wide screens, and the toolbar sits in two short rows above it, so the board keeps most of the space on a phone.
 - Background blur and replacement (desktop only, top-bar menu): MediaPipe selfie segmentation runs on your device. The model and runtime are hosted on this site (public/mp), so no frame leaves your computer. The output keeps the camera's own resolution up to 1280 wide while the segmentation runs on a smaller copy, which is what keeps the frame rate usable, and your own preview keeps its audio so the speaker ring and mic meter still work. It is switched off on phones to protect battery and smoothness. Turning the camera off resets it.
 
 ## Ship 9
