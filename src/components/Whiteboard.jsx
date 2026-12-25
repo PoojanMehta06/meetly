@@ -317,7 +317,7 @@ export default function Whiteboard({ strokes, canDraw, isHost, canMod, allow, on
           <button className={'btn small' + (tool === 'pen' ? ' primary' : '')} aria-pressed={tool === 'pen'} onClick={() => setTool('pen')}>Pen</button>
           <button className={'btn small' + (eraseMode ? ' primary' : '')} aria-pressed={eraseMode} onClick={() => setTool('eraser')}>Eraser</button>
           <button className={'btn small' + (tool === 'text' ? ' primary' : '')} aria-pressed={tool === 'text'} onClick={() => setTool('text')}>Text</button>
-          <button className={'btn small' + (tool === 'laser' ? ' primary' : '')} aria-pressed={tool === 'laser'} onClick={() => setTool('laser')} title="Laser pointer: trails and fades, draws nothing">Laser</button>
+          <button className={'btn small' + (tool === 'laser' ? ' primary' : '')} aria-pressed={tool === 'laser'} onClick={() => setTool('laser')} title="Laser pointer: trails and fades, draws nothing" aria-label="Laser pointer"><span className="laserlabel">Laser</span><span aria-hidden="true" className="lasericon">✳</span></button>
           <button className={'btn small icon' + (tool === 'pan' ? ' primary' : '')} aria-pressed={tool === 'pan'} title="Pan the board" aria-label="Pan the board" onClick={() => setTool('pan')}><HandIcon size={14} /></button>
           <div className="shapes" ref={shapeWrap}>
             <button type="button" className={'btn small shapebtn' + (tool === 'shape' ? ' primary' : '')} aria-haspopup="menu" aria-expanded={shapeOpen}

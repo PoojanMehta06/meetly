@@ -550,14 +550,15 @@ body{touch-action:manipulation}
 .boardbar{display:flex;flex-direction:column;gap:6px;padding:8px 10px;border-bottom:1px solid var(--glass-border)}
 .boardbar .barrow{display:flex;align-items:center;gap:8px;flex-wrap:wrap;min-width:0}
 .boardbar .barrow::-webkit-scrollbar{display:none}
-.imglabel{display:inline}.imgicon{display:none}
+.imglabel{display:inline}.imgicon{display:none}.lasericon{display:none}
 .allow{display:flex;align-items:center;gap:6px;font-size:12px;white-space:nowrap}
 .boardbar .grp{display:flex;align-items:center;gap:4px;padding:4px 6px;border-radius:14px;background:rgba(255,255,255,.05);border:1px solid var(--glass-border)}
 .boardbar .spacer{flex:1 1 0;min-width:0}
 .boardbar .inkcard{display:flex;align-items:center;gap:6px;padding:4px 8px;border-radius:14px;background:rgba(255,255,255,.05);border:1px solid var(--glass-border)}
 :root[data-theme=light] .boardbar .grp,:root[data-theme=light] .boardbar .inkcard{background:rgba(0,0,0,.04);border-color:rgba(0,0,0,.12)}
 .boardbar .shapes{position:relative;display:inline-flex}
-.shapebtn{gap:6px}
+.shapebtn{gap:6px;white-space:nowrap;flex:none}
+.shapebtn svg{flex:none}
 .shapebtn .caret{font-size:10px;opacity:.75;font-style:normal}
 .shapemenu{z-index:80;display:flex;flex-direction:column;gap:2px;min-width:170px;padding:6px;border-radius:14px;background:var(--sc-highest);border:1px solid var(--glass-border);box-shadow:0 16px 40px rgba(0,0,0,.4)}
 .shapeitem{display:flex;align-items:center;gap:8px;text-align:left;background:none;border:0;color:var(--on-surface);padding:9px 10px;border-radius:9px;font:inherit;font-size:13px;cursor:pointer}
@@ -586,7 +587,9 @@ body{touch-action:manipulation}
   .sizectl input[type=range]{width:60px}
   .pageno,.zoomval{display:none}
   .boardbar .spacer{display:none}
-  .shapebtn .shapename{display:none}
+  .shapebtn .shapename{display:inline}
+  .shapebtn{padding-right:6px;white-space:nowrap}
+  .laserlabel{display:none}.lasericon{display:inline}
   .imglabel{display:none}.imgicon{display:inline}
   .allowlabel{display:none}
   .boardbar .barrow{position:relative;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}
