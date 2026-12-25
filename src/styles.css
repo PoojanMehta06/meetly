@@ -544,3 +544,25 @@ body{touch-action:manipulation}
   .sheetwrap{padding:10px 10px calc(140px + env(safe-area-inset-bottom));align-items:flex-end}
   .side.sheet{height:min(72dvh,620px)}
 }
+
+/* Whiteboard: shapes, text, images, pages, zoom and the laser sit on the same board surface. */
+.boardbar{flex-wrap:wrap;row-gap:6px}
+.boardbar .shapes{display:flex;gap:4px;flex-wrap:wrap}
+.boardbar .shapes .btn.small{font-size:11.5px;padding:3px 8px}
+.customswatch{width:26px;height:26px;border-radius:50%;overflow:hidden;border:1px solid var(--outline);display:inline-flex;align-items:center;justify-content:center;cursor:pointer;background:conic-gradient(#d93025,#f9ab00,#188038,#1a73e8,#9334e6,#d93025)}
+.customswatch input{width:200%;height:200%;border:0;padding:0;background:none;cursor:pointer;opacity:0}
+.boardbar .pages{display:flex;align-items:center;gap:4px}
+.pageno{font-size:11.5px;opacity:.8;white-space:nowrap}
+.filebtn{position:relative;overflow:hidden}
+.filebtn input{position:absolute;inset:0;opacity:0;cursor:pointer}
+.boardcanvaswrap{position:relative;flex:1;min-height:0;display:flex;align-items:center;justify-content:center;overflow:hidden;padding:8px}
+.boardstage{position:relative;width:100%;transform-origin:center center;will-change:transform}
+.boardtext{position:absolute;transform:translate(0,-0.15em);min-width:120px;min-height:1.4em;background:rgba(255,255,255,.92);border:1px dashed #6fd3cc;border-radius:6px;padding:2px 6px;font-family:Manrope,system-ui,sans-serif;font-weight:600;resize:both;z-index:4;outline:none}
+.zoomctl{position:absolute;right:12px;bottom:10px;display:flex;align-items:center;gap:4px;background:var(--glass);border:1px solid var(--glass-border);border-radius:12px;padding:4px 6px;backdrop-filter:blur(10px);z-index:5}
+.zoomval{font-size:11px;opacity:.75;min-width:34px;text-align:right}
+@media (max-width:760px){
+  .boardbar{gap:5px}
+  .boardbar .shapes .btn.small{font-size:11px;padding:3px 6px}
+  .boardbar .pages .pageno{display:none}
+  .zoomctl{right:8px;bottom:6px}
+}
