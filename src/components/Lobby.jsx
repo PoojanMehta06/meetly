@@ -1,4 +1,5 @@
 import { getTrack, videoConstraints } from '../media.js';
+import { levelOf, peak } from '../audioLevel.js';
 import { useEffect, useRef, useState } from 'react';
 import { loadPrefs } from '../settings.js';
 import Brand from './Brand.jsx';
@@ -51,6 +52,22 @@ export default function Lobby({ code, isHost, claim, onJoin, onBack }) {
 
   const [busy, setBusy] = useState(false);
   const [asp, setAsp] = useState(0);
+  // Mic level in the lobby: the point is to see that your microphone actually picks you up before you join,
+  // not to find out from other people once you are in the call.
+  const [level, setLevel] = useState(0);
+  useEffect(() => {
+    if (!stream) return undefined;
+    const t = stream.getAudioTracks()[0];
+    const n = t && t.readyState === 'live' ? levelOf(t) : null;
+    let dead = false; let smooth = 0;
+    const iv = setInterval(() => {
+      if (dead) return;
+      const v = n && mic ? Math.min(1, peak(n) / 55) : 0;
+      smooth = smooth * 0.55 + v * 0.45;
+      setLevel(Math.round(smooth * 100) / 100);
+    }, 100);
+    return () => { dead = true; clearInterval(iv); };
+  }, [stream, mic]);
   // Turning off really stops the track so the browser's camera/mic light goes out; turning on gets a fresh one.
   const toggle = async (kind) => {
     if (!stream || busy) return;
@@ -104,6 +121,12 @@ export default function Lobby({ code, isHost, claim, onJoin, onBack }) {
             <button className={'round ' + (mic ? '' : 'off')} onClick={() => toggle('mic')} title="Microphone">{mic ? <MicIcon /> : <MicOffIcon />}</button>
             <button className={'round ' + (cam ? '' : 'off')} onClick={() => toggle('cam')} title="Camera">{cam ? <VideoIcon /> : <VideoOffIcon />}</button>
           </div>}
+          {stage === 'ready' && (
+            <div className={'micmeter' + (mic ? '' : ' off')} role="status" aria-live="off" aria-label="Microphone level">
+              <span className="micbar"><i style={{ width: Math.round((mic ? level : 0) * 100) + '%' }} /></span>
+              <span className="miclabel">{mic ? (level > 0.04 ? 'Microphone is picking you up' : 'Say something to test your microphone') : 'Microphone is off'}</span>
+            </div>
+          )}
         </div>
         <form className="joinbox slide-up delay" onSubmit={go}>
           <h2>{isHost ? 'Ready to start?' : claim ? 'Welcome back, host' : 'Ready to join?'}</h2>

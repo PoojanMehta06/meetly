@@ -22,7 +22,8 @@ function pack(asp, W, H) {
   return asp.map((a) => ({ w: Math.floor(h * a), h }));
 }
 
-export default function VideoGrid({ onFlip, mirror = true, name, isHost, local, mic, cam, sharing, hand, remotes, hostId, hands, canSee, netQ = {} }) {
+export default function VideoGrid({ onFlip, mirror = true, name, isHost, local, mic, cam, sharing, hand, remotes, hostId, hands, canSee, netQ = {}, floats = [] }) {
+  const mine = floats.filter((f) => f.from === 'me');
   const vis = Object.entries(remotes).filter(([id]) => canSee(id));
   const n = 1 + vis.length;
   const anyShare = sharing || vis.some(([, r]) => r.sharing);
@@ -40,18 +41,22 @@ export default function VideoGrid({ onFlip, mirror = true, name, isHost, local, 
   }, [anyShare, pin]);
 
   const tiles = [
-    { id: 'me', el: (k, cls, st) => <VideoTile key={k} cls={cls} style={st} onAspect={(v) => setAsp(k, v)} pinned={pin === k} onPin={() => setPin(pin === k ? null : k)} mirror={mirror} onFlip={onFlip} stream={local} name={name + ' (You)'} muted isHost={isHost} mic={mic} cam={sharing ? true : cam} sharing={sharing} hand={hand} /> },
-    ...vis.map(([id, r]) => ({ id, el: (k, cls, st) => <VideoTile key={k} cls={cls} style={st} onAspect={(v) => setAsp(k, v)} pinned={pin === k} onPin={() => setPin(pin === k ? null : k)} net={netQ[id]} stream={r.stream} name={r.name || (id === hostId ? 'Host' : 'Guest')} isHost={id === hostId} mic={r.mic !== false} cam={r.sharing ? true : r.cam !== false} sharing={!!r.sharing} hand={!!hands[id]} /> })),
+    { id: 'me', el: (k, cls, st) => <VideoTile key={k} cls={cls} style={st} floats={mine} onAspect={(v) => setAsp(k, v)} pinned={pin === k} onPin={n > 1 ? () => setPin(pin === k ? null : k) : undefined} mirror={mirror} onFlip={onFlip} stream={local} name={name + ' (You)'} muted isHost={isHost} mic={mic} cam={sharing ? true : cam} sharing={sharing} hand={hand} /> },
+    ...vis.map(([id, r]) => ({ id, el: (k, cls, st) => <VideoTile key={k} cls={cls} style={st} floats={floats.filter((f) => f.from === id)} onAspect={(v) => setAsp(k, v)} pinned={pin === k} onPin={n > 1 ? () => setPin(pin === k ? null : k) : undefined} net={netQ[id]} reconnecting={!!r.reconnecting} stream={r.stream} name={r.name || (id === hostId ? 'Host' : 'Guest')} isHost={id === hostId} mic={r.mic !== false} cam={r.sharing ? true : r.cam !== false} sharing={!!r.sharing} hand={!!hands[id]} /> })),
   ];
 
   if (anyShare && n > 1) {
     const style = { gridTemplateColumns: '3fr 1fr', gridTemplateRows: `repeat(${n - 1}, 1fr)` };
     const big = { gridRow: `1 / span ${n - 1}` };
+    // One big cell only. With two people sharing, both used to be given the same row and column and drew on
+    // top of each other; now the first sharer takes it and everyone else, sharers included, goes in the strip.
+    const firstSharer = sharing ? 'me' : (vis.find(([, r]) => r.sharing) || [])[0];
+    const bigFor = (id) => (id === firstSharer ? big : undefined);
     return (
       <div className="grid has-share" style={style}>
-        <VideoTile stream={local} mirror={mirror} onFlip={onFlip} name={name + ' (You)'} muted isHost={isHost} mic={mic} cam={sharing ? true : cam} sharing={sharing} hand={hand} style={sharing ? big : undefined} />
+        <VideoTile stream={local} mirror={mirror} onFlip={onFlip} name={name + ' (You)'} muted isHost={isHost} mic={mic} cam={sharing ? true : cam} sharing={sharing} hand={hand} style={bigFor('me')} />
         {vis.map(([id, r]) => (
-          <VideoTile key={id} stream={r.stream} name={r.name || (id === hostId ? 'Host' : 'Guest')} isHost={id === hostId} mic={r.mic !== false} cam={r.sharing ? true : r.cam !== false} sharing={!!r.sharing} hand={!!hands[id]} style={r.sharing ? big : undefined} />
+          <VideoTile key={id} floats={floats.filter((f) => f.from === id)} reconnecting={!!r.reconnecting} stream={r.stream} name={r.name || (id === hostId ? 'Host' : 'Guest')} isHost={id === hostId} mic={r.mic !== false} cam={r.sharing ? true : r.cam !== false} sharing={!!r.sharing} hand={!!hands[id]} style={bigFor(id)} />
         ))}
       </div>
     );
@@ -93,10 +98,10 @@ export default function VideoGrid({ onFlip, mirror = true, name, isHost, local, 
     <div className="gridwrap" ref={box}
       onTouchStart={(e) => { touch.current = e.touches[0].clientX; }}
       onTouchEnd={(e) => { if (touch.current == null) return; const dx = e.changedTouches[0].clientX - touch.current; touch.current = null; if (Math.abs(dx) > 50) go(dx < 0 ? 1 : -1); }}>
-      <div className={'grid fit flow' + (pip ? ' pipwrapgrid' : '')}>
+      <div className={'grid fit flow' + (pip ? ' pipwrapgrid' : '') + (phone ? ' phonegrid' : '')}>
         {pip
           ? [<div key="pipwrap" className="pipwrap" style={sty(0)}>{tiles[1].el(tiles[1].id, '', { width: '100%', height: '100%' })}{tiles[0].el(tiles[0].id, 'pip', { aspectRatio: String(Math.min(2, Math.max(0.5, aspects[tiles[0].id] || dflt))) })}</div>]
-          : slice.map((t, i) => t.el(t.id, '', sty(i)))}
+          : slice.map((t, i) => t.el(t.id, '', phone && slice.length <= 2 ? { width: '100%', height: '100%', gridColumn: '1 / -1', gridRow: '1 / -1' } : sty(i)))}
       </div>
       {pages > 1 && (
         <div className="dots">

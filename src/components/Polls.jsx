@@ -28,7 +28,7 @@ export default function Polls({ polls, isHost, myId, onCreate, onVote, onClose }
       {polls.length === 0 && <p className="muted">{isHost ? 'Polls you launch show up for everyone here.' : 'No polls yet. When the host launches one it appears here.'}</p>}
       {[...polls].reverse().map((p) => {
         const total = Object.keys(p.votes).length;
-        const mine = p.votes[myId || 'me'];
+        const mine = p.votes[myId || 'self'];
         return (
           <div className="poll slide-in" key={p.id}>
             <div className="pq">{p.q}</div>

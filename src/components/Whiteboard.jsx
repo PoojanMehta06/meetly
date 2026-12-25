@@ -4,6 +4,27 @@ import { UndoIcon, RedoIcon } from './Icons.jsx';
 const W = 1600, H = 900;
 const COLORS = ['#111111', '#d93025', '#1a73e8', '#188038', '#f9ab00', '#9334e6'];
 
+// Draw just the points added since last time. The whiteboard used to redraw every stroke on every incoming
+// batch, which is O(total points) per batch and gets slower the longer a session runs.
+function drawSegment(ctx, s, from, to) {
+  // The board is white, so erasing paints white rather than punching transparent holes: the canvas data then
+  // matches what a PNG export produces, and an erase still only touches the new points.
+  const erasing = !!s.er;
+  ctx.globalCompositeOperation = 'source-over';
+  ctx.strokeStyle = erasing ? '#ffffff' : s.c;
+  ctx.fillStyle = ctx.strokeStyle;
+  ctx.lineWidth = s.w; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+  const start = Math.max(0, from - 1);
+  const p0 = s.pts[start];
+  if (!p0) { ctx.globalCompositeOperation = 'source-over'; return; }
+  if (to - start === 1) { ctx.beginPath(); ctx.arc(p0[0] * W, p0[1] * H, ctx.lineWidth / 2, 0, 7); ctx.fill(); }
+  else {
+    ctx.beginPath(); ctx.moveTo(p0[0] * W, p0[1] * H);
+    for (let i = start + 1; i < to; i++) { const q = s.pts[i]; ctx.lineTo(q[0] * W, q[1] * H); }
+    ctx.stroke();
+  }
+}
+
 export function drawAll(ctx, strokes, bg) {
   ctx.fillStyle = bg; ctx.fillRect(0, 0, W, H);
   ctx.lineCap = 'round'; ctx.lineJoin = 'round';
@@ -27,11 +48,22 @@ export default function Whiteboard({ strokes, canDraw, isHost, canMod, allow, on
   const [tags, setTags] = useState({});
   const [log, setLog] = useState({});
   const seen = useRef({});
+  const drawn = useRef(new Map());
   const [eraser, setEraser] = useState(false);
   const cur = useRef(null);
   useEffect(() => {
-    drawAll(cv.current.getContext('2d'), strokes, '#ffffff');
-    const r = cv.current.getBoundingClientRect(); if (r.width && Math.abs(r.width / W - scale) > 0.001) setScale(r.width / W);
+    const cvs = cv.current; if (!cvs) return;
+    const ctx = cvs.getContext('2d');
+    // A full redraw only when strokes went away (clear, undo) or a stroke got shorter; otherwise just the
+    // new points, so a busy board does not redraw everything for every batch.
+    const full = strokes.length < drawn.current.size || strokes.some((s) => (drawn.current.get(s.id) || 0) > s.pts.length);
+    if (full) { drawAll(ctx, strokes, '#ffffff'); drawn.current = new Map(strokes.map((s) => [s.id, s.pts.length])); }
+    else strokes.forEach((s) => {
+      const was = drawn.current.get(s.id);
+      if (was === undefined) { drawSegment(ctx, s, 0, s.pts.length); drawn.current.set(s.id, s.pts.length); }
+      else if (s.pts.length > was) { drawSegment(ctx, s, was, s.pts.length); drawn.current.set(s.id, s.pts.length); }
+    });
+    const r = cvs.getBoundingClientRect(); if (r.width && Math.abs(r.width / W - scale) > 0.001) setScale(r.width / W);
     // Who is drawing or erasing: a name tag at the newest point of each stroke that grew, plus per-person totals.
     const now = Date.now(); let tg = null; let lg = null;
     strokes.forEach((s) => {
